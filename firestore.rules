@@ -1,0 +1,262 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'bornobijwebsite@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUrlOrEmpty(val) {
+      return val is string && val.size() <= 300 && val.matches('^(https://.*|http://.*|)$');
+    }
+
+    // ---- Entity Validation Blueprints (synced with firebase-blueprint.json) ----
+    function isValidWriter(data) {
+      return data.keys().hasAll(['name', 'bio', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name',
+          'englishName',
+          'role',
+          'photoUrl',
+          'birthDate',
+          'birthPlace',
+          'deathDate',
+          'era',
+          'bio',
+          'longBio',
+          'awards',
+          'notableWorks',
+          'isPublic',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('englishName' in data) || (data.englishName is string && data.englishName.size() <= 120))
+        && (!('role' in data) || (data.role is string && data.role.size() <= 120))
+        && (!('photoUrl' in data) || isValidUrlOrEmpty(data.photoUrl))
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 80))
+        && (!('birthPlace' in data) || (data.birthPlace is string && data.birthPlace.size() <= 140))
+        && (!('deathDate' in data) || (data.deathDate is string && data.deathDate.size() <= 80))
+        && (!('era' in data) || (data.era is string && data.era.size() <= 60))
+        && data.bio is string && data.bio.size() >= 1 && data.bio.size() <= 1200
+        && (!('longBio' in data) || (data.longBio is string && data.longBio.size() <= 5000))
+        && (!('awards' in data) || (data.awards is string && data.awards.size() <= 500))
+        && (!('notableWorks' in data) || (data.notableWorks is string && data.notableWorks.size() <= 600))
+        && data.isPublic is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll(['title', 'writerId', 'type', 'color', 'about', 'note', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.writerId is string && data.writerId.size() >= 1 && data.writerId.size() <= 128 && data.writerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 50
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.about is string && data.about.size() >= 1 && data.about.size() <= 2000
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 1500
+        && (!('year' in data) || (data.year is string && data.year.size() <= 30))
+        && (!('pages' in data) || (data.pages is string && data.pages.size() <= 20))
+        && (!('isbn' in data) || (data.isbn is string && data.isbn.size() <= 40))
+        && (!('readUrl' in data) || isValidUrlOrEmpty(data.readUrl))
+        && data.isPublic is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteInfo(data) {
+      return data.keys().hasAll(['about', 'email', 'phone', 'address', 'blogUrl', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'updatedBy', 'updatedAt'])
+        && data.about is string && data.about.size() >= 1 && data.about.size() <= 3000
+        && data.email is string && data.email.size() <= 120
+        && data.phone is string && data.phone.size() <= 60
+        && data.address is string && data.address.size() <= 300
+        && isValidUrlOrEmpty(data.blogUrl)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['userId', 'bookId', 'bookTitle', 'writerName', 'color', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'bookId', 'bookTitle', 'writerName', 'color', 'createdAt'])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 128 && data.bookId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160
+        && data.writerName is string && data.writerName.size() >= 1 && data.writerName.size() <= 120
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['role', 'createdAt'])
+        && data.keys().hasOnly(['role', 'createdAt'])
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Writers Collection (Public catalog, Admin write) ----
+    match /writers/{writerId} {
+      allow get: if isValidId(writerId) && (resource.data.isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(writerId)
+        && isValidWriter(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidId(writerId)
+        && isValidWriter(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'englishName',
+          'role',
+          'photoUrl',
+          'birthDate',
+          'birthPlace',
+          'deathDate',
+          'era',
+          'bio',
+          'longBio',
+          'awards',
+          'notableWorks',
+          'isPublic',
+          'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidId(writerId) && isAdmin();
+    }
+
+    // ---- Books Collection (Public catalog, Admin write) ----
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && (resource.data.isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(bookId)
+        && isValidBook(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
+
+      allow update: if isVerified()
+        && isValidId(bookId)
+        && isValidBook(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'isPublic', 'updatedAt'])
+        && isAdmin()
+        && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
+
+      allow delete: if isVerified() && isValidId(bookId) && isAdmin();
+    }
+
+    // ---- Public Site Info (About & Business Contact, single doc 'main') ----
+    match /siteInfo/{infoId} {
+      allow get: if isValidId(infoId) && infoId == 'main';
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(infoId)
+        && infoId == 'main'
+        && isValidSiteInfo(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidId(infoId)
+        && infoId == 'main'
+        && isValidSiteInfo(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // ---- Private User Bookmarks ----
+    match /users/{userId}/bookmarks/{bookId} {
+      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(bookId)
+        && isOwner(userId)
+        && isValidBookmark(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().bookId == bookId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/books/$(bookId));
+
+      allow update: if false;
+
+      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+    }
+
+    // ---- Admin Role Markers ----
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().createdAt == request.time
+        && isBootstrappedAdmin();
+
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isBootstrappedAdmin();
+    }
+  }
+}

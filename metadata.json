@@ -1,0 +1,6 @@
+{
+  "name": "বর্ণবীজ প্রকাশনী",
+  "description": "বর্ণবীজ প্রকাশনীর বই, লেখক পরিচিতি, সম্পাদকের নোট ও প্রকাশনা তালিকা।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

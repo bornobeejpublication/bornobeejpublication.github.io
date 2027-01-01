@@ -1,0 +1,317 @@
+{
+  "entities": {
+    "Writer": {
+      "title": "Writer",
+      "description": "A published author profile in the Bornobeej Prakashani catalog.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the writer in Bengali or English."
+        },
+        "englishName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional English transliterated name."
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional literary role, e.g. কবি, কথাসাহিত্যিক ও প্রাবন্ধিক."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^(https://.*|http://.*|)$",
+          "description": "Optional portrait photo URL."
+        },
+        "birthDate": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional date of birth."
+        },
+        "birthPlace": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Optional place of birth."
+        },
+        "deathDate": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional date of death (omit or empty if living)."
+        },
+        "era": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional lifespan or active period, e.g. ১৮৬১–১৯৪১."
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "description": "Short biography shown in directory cards."
+        },
+        "longBio": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Extended literary biography shown on the dedicated writer profile page."
+        },
+        "awards": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional awards and honors separated by commas or new lines."
+        },
+        "notableWorks": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Optional notable works separated by commas or new lines."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the writer profile is publicly visible."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created the writer record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["name", "bio", "isPublic", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "A published book entry in the Bornobeej Prakashani catalog.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Title of the book."
+        },
+        "writerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the associated writer in /writers."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Literary category, e.g. কবিতা, উপন্যাস, শিশুতোষ, প্রবন্ধ."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color used for the typographic hardcover jacket."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Synopsis or description of the book."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500,
+          "description": "Editor's note featured in the book detail dialog."
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional publication year."
+        },
+        "pages": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Optional page count label."
+        },
+        "isbn": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional ISBN identifier."
+        },
+        "readUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^(https://.*|http://.*|)$",
+          "description": "Optional external link to blog review or excerpt."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the book is publicly visible."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created the book record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["title", "writerId", "type", "color", "about", "note", "isPublic", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SiteInfo": {
+      "title": "SiteInfo",
+      "description": "Public publisher profile and business contact information.",
+      "type": "object",
+      "properties": {
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "Publisher introduction, origin story, and mission."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Public publisher contact email."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Public publisher contact phone number."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Public publisher office address."
+        },
+        "blogUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^(https://.*|http://.*|)$",
+          "description": "External blog URL."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who last updated site info."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["about", "email", "phone", "address", "blogUrl", "updatedBy", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "A user's private saved book reference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user owning this bookmark."
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the book in /books."
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Snapshot title for fast reading list display."
+        },
+        "writerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Snapshot writer name."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color of the book cover."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["userId", "bookId", "bookTitle", "writerName", "color", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Elevated administrator role marker document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role indicator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/writers/{writerId}": {
+      "schema": { "$ref": "#/entities/Writer" },
+      "description": "Publicly readable author profiles; writable only by verified administrators."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Publicly readable book catalog referencing /writers; writable only by verified administrators."
+    },
+    "/siteInfo/{infoId}": {
+      "schema": { "$ref": "#/entities/SiteInfo" },
+      "description": "Public publisher about/contact document (keyed as 'main'); writable only by verified administrators."
+    },
+    "/users/{userId}/bookmarks/{bookId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Private reading list bookmarks scoped exclusively to the owning user."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Role lookup documents for elevated publisher administrators."
+    }
+  }
+}

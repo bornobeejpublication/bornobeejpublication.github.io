@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>বর্ণবীজ প্রকাশনী</title>
+<meta name="claude:search" content="বর্ণবীজ প্রকাশনীর বই ও লেখক পরিচিতির ওয়েবসাইটের খসড়া। A Bengali publisher showcase with a searchable book catalogue, book detail pop-ups with an editor's note, and writer profiles, styled as a deep green library with gold accents.">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&family=Tiro+Bangla&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f7f4;--card:#fff;--ink:#14231e;--muted:#55665f;--line:#cfd9d3;--deep:#0f3b30;--gold:#d9a93a;box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1714;--card:#14231e;--ink:#eaf1ed;--muted:#a3b5ad;--line:#2c423a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1714;--card:#14231e;--ink:#eaf1ed;--muted:#a3b5ad;--line:#2c423a;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.05rem/1.8 'Hind Siliguri',sans-serif}
+h1,h2,h3{font-family:'Tiro Bangla',serif;font-weight:400;line-height:1.35;margin:0 0 .6rem}
+h1{font-size:clamp(2.4rem,7vw,4.4rem)}h2{font-size:2.1rem}
+.wrap{max-width:68rem;margin:auto;padding-left:1.3rem;padding-right:1.3rem}
+.top{background:var(--deep);color:#f1f5f2;padding-bottom:4rem}
+header{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;padding-top:1.2rem}
+.logo{font:1.7rem 'Tiro Bangla',serif;color:var(--gold)}
+nav{display:flex;flex-wrap:wrap;gap:1.3rem;align-items:center}nav a{color:inherit;text-decoration:none}
+button,input{font:inherit}
+.btn{background:transparent;color:inherit;border:1px solid var(--gold);border-radius:2px;padding:.25rem 1rem;cursor:pointer;text-decoration:none;display:inline-block}
+.solid{background:var(--gold);color:#14231e}
+.hero{text-align:center;padding-top:4.5rem}.hero p{max-width:34rem;margin:0 auto 1.6rem;color:#c5d6ce}
+section{padding-top:4.5rem}
+.tools{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:2rem}
+.tools button,.tools input{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:2px;padding:.25rem .9rem;cursor:pointer}
+.tools [aria-pressed=true]{background:var(--deep);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:2.2rem 1.6rem}
+.book{background:none;border:0;padding:0;text-align:left;color:var(--ink);cursor:pointer}
+.cover{aspect-ratio:2/3;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:1.2rem;color:#fff;border:1px solid #d9a93a;outline:7px solid var(--c);outline-offset:0;margin:7px;font:1.6rem/1.5 'Tiro Bangla',serif;background:var(--c)}
+.writers{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1.6rem}
+.writer{display:flex;gap:1.1rem;border-top:1px solid var(--line);padding-top:1.3rem}
+.face{flex:0 0 4.5rem;height:4.5rem;border-radius:50%;background:var(--deep);color:var(--gold);display:grid;place-items:center;font:2rem 'Tiro Bangla',serif}
+.muted{color:var(--muted);margin:0}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-top:5px solid var(--gold);max-width:32rem;width:calc(100% - 2rem);padding:1.6rem}
+dialog::backdrop{background:#0009}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:3rem;align-items:center;text-align:left}.hero p{margin:0 0 1.6rem}
+.stack{display:flex;justify-content:center;align-items:center;height:19rem}
+.stack i{width:9rem;height:13.5rem;margin:0 -1.4rem;display:grid;place-items:center;text-align:center;font:1.4rem 'Tiro Bangla',serif;color:#fff;border:1px solid var(--gold);outline:7px solid;box-shadow:0 18px 30px #0006}
+.stack i:nth-child(1){background:#243f6b;outline-color:#243f6b;transform:rotate(-9deg)}
+.stack i:nth-child(2){background:#6e2940;outline-color:#6e2940;height:16rem;width:10.5rem;z-index:1}
+.stack i:nth-child(3){background:#7a5310;outline-color:#7a5310;transform:rotate(9deg)}
+section>h2{display:flex;align-items:center;gap:1rem;margin-bottom:1.8rem}
+section>h2::after{content:"";flex:1;height:1px;background:var(--gold)}
+.cover{box-shadow:0 10px 22px #0003;transition:transform .2s}
+.book:hover .cover{transform:translateY(-6px)}
+@media(prefers-reduced-motion:reduce){.cover{transition:none}}
+#about p{background:var(--card);border-left:4px solid var(--gold);padding:1.5rem}
+footer{margin-top:5rem;text-align:center;background:var(--deep);color:#c5d6ce;padding:2.5rem 0}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+</style>
+</head>
+<body>
+<div class="top">
+<header class="wrap"><div class="logo">বর্ণবীজ প্রকাশনী</div>
+<nav><a href="#books">বই</a><a href="#writers">লেখক</a><a href="#about">আমাদের কথা</a><a href="#contact">যোগাযোগ</a><button class="btn" id="login">লগইন</button></nav></header>
+<div class="wrap hero"><div><h1>বর্ণ থেকে বীজ,<br>বীজ থেকে বই</h1><p>আমাদের প্রকাশিত বই আর সেই বইয়ের পেছনের মানুষদের সঙ্গে পরিচিত হোন।</p><a class="btn solid" href="#books">বই দেখুন</a></div><div class="stack" aria-hidden="true"><i>কবিতা</i><i>উপন্যাস</i><i>শিশুতোষ</i></div></div>
+</div>
+<main class="wrap">
+<section id="books"><h2>আমাদের বই</h2><div class="tools" id="tools"><input id="q" type="search" placeholder="বই বা লেখক খুঁজুন" aria-label="বই বা লেখক খুঁজুন"></div><div class="grid" id="grid"></div><p id="none" hidden>কোনো বই পাওয়া যায়নি। অন্য শব্দ দিয়ে খুঁজুন।</p></section>
+<section id="writers"><h2>আমাদের লেখক</h2><div class="writers" id="wl"></div></section>
+<section id="about"><h2>আমাদের কথা</h2><p>[প্রকাশনীর পরিচয়, শুরুর গল্প ও লক্ষ্য এখানে লিখুন।]</p></section>
+<section id="contact"><h2>যোগাযোগ</h2><p>ইমেইল: [আপনার ইমেইল]<br>ফোন: [ফোন নম্বর]<br>ঠিকানা: [অফিসের ঠিকানা]</p><a href="https://bornobeejpublications.blogspot.com/" target="_blank" rel="noopener" style="color:inherit">আমাদের ব্লগ পড়ুন</a></section>
+</main>
+<footer><div class="wrap">বর্ণবীজ প্রকাশনী</div></footer>
+<dialog id="dlg"><div id="info"></div><form method="dialog"><button class="btn">বন্ধ করুন</button></form></dialog>
+<script>
+// নতুন লেখক বা বই যোগ করতে একটি লাইন কপি করে তথ্য বদলান
+const WRITERS=[
+{name:"রবীন্দ্রনাথ ঠাকুর",bio:"কবি, গল্পকার ও গীতিকার (১৮৬১–১৯৪১)। ১৯১৩ সালে সাহিত্যে নোবেল পুরস্কার পান।"},
+{name:"হুমায়ূন আহমেদ",bio:"বাংলাদেশের জনপ্রিয় কথাসাহিত্যিক, নাট্যকার ও চলচ্চিত্র নির্মাতা (১৯৪৮–২০১২)।"}];
+const BOOKS=[
+{title:"গীতাঞ্জলি",writer:0,type:"কবিতা",color:"#243f6b",about:"গান ও কবিতার সংকলন, প্রথম প্রকাশ ১৯১০।",note:"নমুনা নোট।"},
+{title:"গোরা",writer:0,type:"উপন্যাস",color:"#1f5a47",about:"পরিচয়, ধর্ম ও সমাজ নিয়ে লেখা উপন্যাস।",note:"নমুনা নোট।"},
+{title:"নন্দিত নরকে",writer:1,type:"উপন্যাস",color:"#6e2940",about:"একটি মধ্যবিত্ত পরিবারের গল্প। লেখকের প্রথম প্রকাশিত উপন্যাস।",note:"নমুনা নোট।"},
+{title:"শঙ্খনীল কারাগার",writer:1,type:"উপন্যাস",color:"#7a5310",about:"মধ্যবিত্ত পরিবারের সম্পর্ক ও বেদনার গল্প।",note:"নমুনা নোট।"}];
+const $=id=>document.getElementById(id);let cat="সব";
+function show(h){$("info").innerHTML=h;$("dlg").showModal()}
+["সব",...new Set(BOOKS.map(b=>b.type))].forEach(c=>{const b=document.createElement("button");b.textContent=c;b.setAttribute("aria-pressed",c===cat);b.onclick=()=>{cat=c;document.querySelectorAll("#tools button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()};$("tools").append(b)});
+function draw(){const q=$("q").value.trim();const list=BOOKS.map((b,i)=>[b,i]).filter(([b])=>(cat==="সব"||b.type===cat)&&(b.title+WRITERS[b.writer].name).includes(q));
+$("grid").innerHTML=list.map(([b,i])=>`<button class="book" data-i="${i}"><div class="cover" style="--c:${b.color}">${b.title}</div><b>${b.title}</b><p class="muted">${WRITERS[b.writer].name}</p></button>`).join("");$("none").hidden=list.length>0}
+$("grid").onclick=e=>{const el=e.target.closest(".book");if(!el)return;const b=BOOKS[el.dataset.i];show(`<h3>${b.title}</h3><p class="muted">${WRITERS[b.writer].name}, ${b.type}</p><p>${b.about}</p><h3>সম্পাদকের নোট</h3><p>${b.note}</p>`)};
+$("wl").innerHTML=WRITERS.map((w,i)=>`<div class="writer"><div class="face">${w.name[0]}</div><div><h3>${w.name}</h3><p>${w.bio}</p><p class="muted">বই: ${BOOKS.filter(b=>b.writer===i).map(b=>b.title).join(", ")}</p></div></div>`).join("");
+// Firebase যুক্ত করার পর এখানে Google লগইন বসবে
+$("login").onclick=()=>show("<h3>লগইন</h3><p>Google দিয়ে লগইন শিগগিরই চালু হবে।</p>");
+$("q").oninput=draw;draw();
+</script>
+</body>
+</html>

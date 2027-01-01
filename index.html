@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>বর্ণবীজ প্রকাশনী</title>
+    <meta
+      name="description"
+      content="বর্ণবীজ প্রকাশনীর বই, লেখক পরিচিতি, সম্পাদকের নোট ও প্রকাশনা তালিকা।"
+    />
+    <meta property="og:title" content="বর্ণবীজ প্রকাশনী" />
+    <meta
+      property="og:description"
+      content="বর্ণ থেকে বীজ, বীজ থেকে বই — আমাদের প্রকাশিত বই ও লেখকদের সঙ্গে পরিচিত হোন।"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Tiro+Bangla:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      try {
+        var t = localStorage.getItem('bornobeej-theme');
+        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
