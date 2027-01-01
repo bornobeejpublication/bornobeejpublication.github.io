@@ -38,6 +38,7 @@ import {
   Order,
   OrderItem,
   OrderStatus,
+  OrderTracking,
   PaymentMethod,
   Review,
   SiteContent,
@@ -1112,12 +1113,48 @@ export async function removeManuscript(manuscriptId: string): Promise<void> {
   }
 }
 
-// ---- Direct Customer Orders ----
+// ---- Direct Customer Orders + PII-Free Order Tracking ----
 function generateOrderCode(): string {
   const d = new Date();
   const ym = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}`;
   const tail = String(Math.floor(1000 + Math.random() * 9000));
   return `BB-${ym}-${tail}`;
+}
+
+export function normalizePhoneForLookup(rawPhone: string): string {
+  const bnToEn: Record<string, string> = {
+    '০': '0',
+    '১': '1',
+    '২': '2',
+    '৩': '3',
+    '৪': '4',
+    '৫': '5',
+    '৬': '6',
+    '৭': '7',
+    '৮': '8',
+    '৯': '9',
+  };
+  let digits = rawPhone
+    .replace(/[০-৯]/g, (ch) => bnToEn[ch] ?? ch)
+    .replace(/[^\d]/g, '');
+  if (digits.startsWith('880') && digits.length >= 13) {
+    digits = `0${digits.slice(3)}`;
+  }
+  return digits;
+}
+
+export async function computeOrderTrackingId(orderCode: string, phone: string): Promise<string> {
+  const normalizedCode = orderCode.trim().toUpperCase();
+  const normalizedPhone = normalizePhoneForLookup(phone);
+  const input = `${normalizedCode}:${normalizedPhone}`;
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(input);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  throw new Error('আপনার ব্রাউজার নিরাপদ অর্ডার ট্র্যাকিং সমর্থন করে না।');
 }
 
 export async function submitOrder(input: {
@@ -1154,12 +1191,15 @@ export async function submitOrder(input: {
   const deliveryCharge = Math.max(0, Math.min(5000, Math.round(input.deliveryCharge)));
   const subtotal = Math.max(0, Math.min(1000000, Math.round(input.subtotal)));
   const total = Math.max(0, Math.min(1005000, Math.round(input.total)));
+  const itemCount = items.reduce((sum, entry) => sum + entry.qty, 0);
   const id = makeSafeId('ord');
   const orderCode = generateOrderCode();
   const path = `orders/${id}`;
 
   try {
-    await setDoc(doc(db, 'orders', id), {
+    const trackingId = await computeOrderTrackingId(orderCode, phone);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'orders', id), {
       orderCode,
       customerName,
       phone,
@@ -1175,9 +1215,43 @@ export async function submitOrder(input: {
       status: 'new',
       createdAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'orderTracking', trackingId), {
+      orderCode,
+      status: 'new',
+      deliveryZone: input.deliveryZone,
+      paymentMethod: input.paymentMethod,
+      total,
+      itemCount: Math.max(1, Math.min(500, itemCount)),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
     return { id, orderCode };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function trackOrderStatus(
+  orderCode: string,
+  phone: string,
+): Promise<OrderTracking | null> {
+  const cleanCode = orderCode.trim().toUpperCase();
+  const cleanPhone = normalizePhoneForLookup(phone);
+  if (cleanCode.length < 4) throw new Error('সঠিক অর্ডার কোড লিখুন (যেমন BB-2701-1234)।');
+  if (cleanPhone.length < 6) throw new Error('অর্ডার করার সময় দেওয়া মোবাইল নম্বর লিখুন।');
+
+  const trackingId = await computeOrderTrackingId(cleanCode, cleanPhone);
+  const path = `orderTracking/${trackingId}`;
+  try {
+    const snap = await getDoc(doc(db, 'orderTracking', trackingId));
+    if (!snap.exists()) return null;
+    return {
+      id: snap.id,
+      ...(snap.data() as Omit<OrderTracking, 'id'>),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
@@ -1195,19 +1269,49 @@ export async function fetchAllOrders(): Promise<Order[]> {
   }
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
-  const path = `orders/${orderId}`;
+export async function updateOrderStatus(order: Order, status: OrderStatus): Promise<void> {
+  const path = `orders/${order.id}`;
   try {
-    await updateDoc(doc(db, 'orders', orderId), { status });
+    await updateDoc(doc(db, 'orders', order.id), { status });
+    try {
+      const trackingId = await computeOrderTrackingId(order.orderCode, order.phone);
+      const trackingRef = doc(db, 'orderTracking', trackingId);
+      const existingTracking = await getDoc(trackingRef);
+      if (existingTracking.exists()) {
+        await updateDoc(trackingRef, { status, updatedAt: serverTimestamp() });
+      } else {
+        const itemCount = order.items.reduce((sum, entry) => sum + (entry.qty || 1), 0);
+        await setDoc(trackingRef, {
+          orderCode: order.orderCode,
+          status,
+          deliveryZone: order.deliveryZone,
+          paymentMethod: order.paymentMethod,
+          total: order.total,
+          itemCount: Math.max(1, Math.min(500, itemCount)),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Tracking mirror sync failure shouldn't block staff status update
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-export async function removeOrder(orderId: string): Promise<void> {
+export async function removeOrder(orderId: string, orderCode?: string, phone?: string): Promise<void> {
   const path = `orders/${orderId}`;
   try {
     await deleteDoc(doc(db, 'orders', orderId));
+    if (orderCode && phone) {
+      try {
+        const trackingId = await computeOrderTrackingId(orderCode, phone);
+        await deleteDoc(doc(db, 'orderTracking', trackingId));
+      } catch {
+        // Ignore if mirror didn't exist
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

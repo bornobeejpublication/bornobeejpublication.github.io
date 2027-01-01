@@ -229,6 +229,18 @@ export interface Order {
   createdAt?: unknown;
 }
 
+export interface OrderTracking {
+  id: string;
+  orderCode: string;
+  status: OrderStatus;
+  deliveryZone: DeliveryZone;
+  paymentMethod: PaymentMethod;
+  total: number;
+  itemCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export type NewsCategory = 'bookfair' | 'launch' | 'news' | 'event';
 
 export interface NewsEvent {

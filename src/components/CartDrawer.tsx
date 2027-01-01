@@ -15,6 +15,12 @@ import type { Book, Combo, DeliveryZone, PaymentMethod, SiteInfo } from '../type
 import { submitOrder } from '../lib/catalogService';
 import { formatBDT, parsePriceNumber, toBengaliDigits } from '../lib/price';
 
+import {
+  CUSTOMER_INFO_STORAGE_KEY,
+  RECENT_ORDERS_STORAGE_KEY,
+  type RecentLocalOrder,
+} from './OrderTrackingModal';
+
 export interface CartItem {
   kind: 'book' | 'combo';
   id: string;
@@ -38,6 +44,7 @@ interface CartDrawerProps {
   onUpdateQty: (kind: 'book' | 'combo', id: string, delta: number) => void;
   onRemoveItem: (kind: 'book' | 'combo', id: string) => void;
   onClearCart: () => void;
+  onOpenTracking?: (orderCode: string) => void;
 }
 
 interface PlacedOrderInfo {
@@ -46,6 +53,22 @@ interface PlacedOrderInfo {
   paymentMethod: PaymentMethod;
   whatsappUrl: string;
   summaryText: string;
+}
+
+function loadSavedCustomerInfo(): { name: string; phone: string; address: string } {
+  if (typeof window === 'undefined') return { name: '', phone: '', address: '' };
+  try {
+    const raw = window.localStorage.getItem(CUSTOMER_INFO_STORAGE_KEY);
+    if (!raw) return { name: '', phone: '', address: '' };
+    const parsed = JSON.parse(raw);
+    return {
+      name: typeof parsed?.name === 'string' ? parsed.name : '',
+      phone: typeof parsed?.phone === 'string' ? parsed.phone : '',
+      address: typeof parsed?.address === 'string' ? parsed.address : '',
+    };
+  } catch {
+    return { name: '', phone: '', address: '' };
+  }
 }
 
 export function CartDrawer({
@@ -59,15 +82,17 @@ export function CartDrawer({
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  onOpenTracking,
 }: CartDrawerProps) {
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
+  const [customerName, setCustomerName] = useState(() => loadSavedCustomerInfo().name);
+  const [customerPhone, setCustomerPhone] = useState(() => loadSavedCustomerInfo().phone);
+  const [customerAddress, setCustomerAddress] = useState(() => loadSavedCustomerInfo().address);
   const [orderNote, setOrderNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [bkashTrxId, setBkashTrxId] = useState('');
   const [zone, setZone] = useState<DeliveryZone>('outside');
   const [copied, setCopied] = useState(false);
+  const [copiedBkash, setCopiedBkash] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [placedOrder, setPlacedOrder] = useState<PlacedOrderInfo | null>(null);
@@ -193,6 +218,16 @@ export function CartDrawer({
     }
   };
 
+  const handleCopyBkash = async (num: string) => {
+    try {
+      await navigator.clipboard.writeText(num);
+      setCopiedBkash(true);
+      window.setTimeout(() => setCopiedBkash(false), 2000);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  };
+
   const handlePlaceOrder = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -211,10 +246,14 @@ export function CartDrawer({
 
     setSubmitting(true);
     try {
+      const cleanName = customerName.trim();
+      const cleanPhone = customerPhone.trim();
+      const cleanAddress = customerAddress.trim();
+
       const res = await submitOrder({
-        customerName: customerName.trim(),
-        phone: customerPhone.trim(),
-        address: customerAddress.trim(),
+        customerName: cleanName,
+        phone: cleanPhone,
+        address: cleanAddress,
         deliveryZone: zone,
         deliveryCharge: deliveryFee,
         paymentMethod,
@@ -230,6 +269,24 @@ export function CartDrawer({
         subtotal,
         total: grandTotal,
       });
+
+      try {
+        window.localStorage.setItem(
+          CUSTOMER_INFO_STORAGE_KEY,
+          JSON.stringify({ name: cleanName, phone: cleanPhone, address: cleanAddress }),
+        );
+        const existingRaw = window.localStorage.getItem(RECENT_ORDERS_STORAGE_KEY);
+        const existingList: RecentLocalOrder[] = existingRaw ? JSON.parse(existingRaw) : [];
+        const updatedList: RecentLocalOrder[] = [
+          { orderCode: res.orderCode, createdAt: new Date().toISOString() },
+          ...(Array.isArray(existingList)
+            ? existingList.filter((item) => item?.orderCode !== res.orderCode)
+            : []),
+        ].slice(0, 6);
+        window.localStorage.setItem(RECENT_ORDERS_STORAGE_KEY, JSON.stringify(updatedList));
+      } catch {
+        // Ignore storage errors
+      }
 
       const finalSummary = buildOrderSummary(res.orderCode);
       setPlacedOrder({
@@ -324,6 +381,21 @@ export function CartDrawer({
               </div>
 
               <div className="space-y-2 pt-2">
+                {onOpenTracking && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = placedOrder.orderCode;
+                      setPlacedOrder(null);
+                      onClose();
+                      onOpenTracking(code);
+                    }}
+                    className="w-full py-2.5 px-4 bg-[var(--gold)] text-[#14231e] hover:brightness-95 rounded-[2px] font-semibold text-sm transition cursor-pointer"
+                  >
+                    অর্ডারের অবস্থা ট্র্যাক করুন
+                  </button>
+                )}
+
                 <a
                   href={placedOrder.whatsappUrl}
                   target="_blank"
@@ -518,8 +590,26 @@ export function CartDrawer({
 
                 {paymentMethod === 'bkash' && (
                   <div className="p-3 bg-[var(--surface-subtle)] border border-[var(--line)] text-xs space-y-2">
-                    <p className="text-[var(--muted)]">
-                      বিকাশ নম্বর: <strong className="text-[var(--ink)]">{siteInfo.phone || '01330-950771'}</strong> (টাকা পাঠানোর পর TrxID লিখুন, অথবা কনফার্মেশন কলে পাঠাতে পারবেন)।
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[var(--muted)]">
+                        বিকাশ নম্বর:{' '}
+                        <strong className="text-[var(--ink)] tabular-nums">
+                          {siteInfo.phone || '01330-950771'}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyBkash((siteInfo.phone || '01330950771').replace(/[^\d]/g, ''))
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer"
+                      >
+                        {copiedBkash ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedBkash ? 'কপি হয়েছে' : 'নম্বর কপি'}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)]">
+                      টাকা পাঠানোর পর TrxID লিখুন, অথবা কনফার্মেশন কলে পাঠাতে পারবেন।
                     </p>
                     <input
                       type="text"

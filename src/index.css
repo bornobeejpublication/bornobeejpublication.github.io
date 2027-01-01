@@ -2,8 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Tiro Bangla", Georgia, serif;
-  --font-sans: "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  --font-display: "Noto Serif Bengali", Georgia, serif;
+  --font-sans: "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
   --color-library: #0f3b30;
   --color-library-deep: #09261f;
   --color-gold: #d9a93a;
@@ -15,7 +15,7 @@
   --surface: #ffffff;
   --surface-subtle: #edf1ed;
   --ink: #14231e;
-  --muted: #4b5c55;
+  --muted: #40524b;
   --line: #cfd9d3;
   --deep: #0f3b30;
   --deep-hover: #144d3f;
@@ -30,7 +30,7 @@
   --surface: #14231e;
   --surface-subtle: #192c25;
   --ink: #eaf1ed;
-  --muted: #a3b5ad;
+  --muted: #adbfb7;
   --line: #2c423a;
   --deep: #0f3b30;
   --deep-hover: #185143;
@@ -49,16 +49,16 @@ body {
   margin: 0;
   background-color: var(--bg);
   color: var(--ink);
-  font-family: "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  font-family: "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
   font-size: 1.03125rem;
   line-height: 1.75;
   -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, h3, h4 {
-  font-family: "Tiro Bangla", Georgia, serif;
-  font-weight: 400;
-  line-height: 1.32;
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-weight: 600;
+  line-height: 1.35;
   text-wrap: balance;
 }
 
@@ -176,5 +176,28 @@ h1, h2, h3, h4 {
   }
   html {
     scroll-behavior: auto;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-invoice,
+  #printable-invoice * {
+    visibility: visible;
+  }
+  #printable-invoice {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .print-hidden-controls {
+    display: none !important;
   }
 }

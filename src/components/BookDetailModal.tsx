@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Star,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { LIMITS, type Book, type Review, type SiteContent, type Writer } from '../types';
 import { submitBookRequest, submitReview } from '../lib/catalogService';
@@ -75,14 +76,22 @@ export function BookDetailModal({
   const [reqNote, setReqNote] = useState('');
   const [reqBusy, setReqBusy] = useState(false);
   const [reqNotice, setReqNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [coverZoomOpen, setCoverZoomOpen] = useState(false);
 
   useEffect(() => {
     if (!book) return;
     setReviewNotice(null);
     setReqNotice(null);
     setReqOpen(false);
+    setCoverZoomOpen(false);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (coverZoomOpen) {
+          setCoverZoomOpen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -91,7 +100,7 @@ export function BookDetailModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [book, onClose]);
+  }, [book, coverZoomOpen, onClose]);
 
   if (!book) return null;
 
@@ -113,6 +122,10 @@ export function BookDetailModal({
     bookReviews.length > 0
       ? bookReviews.reduce((sum, r) => sum + r.rating, 0) / bookReviews.length
       : null;
+  const ratingCounts = [5, 4, 3, 2, 1].map((star) => ({
+    star,
+    count: bookReviews.filter((r) => Math.round(r.rating) === star).length,
+  }));
 
   const sameAuthorBooks = allBooks
     .filter((b) => b.isPublic && b.writerId === book.writerId && b.id !== book.id)
@@ -246,13 +259,24 @@ export function BookDetailModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-[11.5rem_1fr] gap-6 sm:gap-8 items-start">
           <div className="max-w-[11.5rem] mx-auto sm:mx-0 w-full space-y-3">
-            <BookCover
-              title={book.title}
-              writerName={writerName}
-              color={book.color}
-              coverUrl={book.coverUrl}
-              size="md"
-            />
+            <button
+              type="button"
+              onClick={() => setCoverZoomOpen(true)}
+              aria-label="প্রচ্ছদ বড় করে দেখুন"
+              className="group relative block w-full text-left cursor-zoom-in focus-visible:outline-none"
+            >
+              <BookCover
+                title={book.title}
+                writerName={writerName}
+                color={book.color}
+                coverUrl={book.coverUrl}
+                size="md"
+              />
+              <span className="mt-1.5 inline-flex items-center justify-center gap-1 w-full text-[11px] text-[var(--muted)] group-hover:text-[var(--gold-ink)] transition-colors">
+                <ZoomIn className="w-3.5 h-3.5" />
+                বড় করে দেখুন
+              </span>
+            </button>
             {book.sampleExcerpt?.trim() && onOpenLookInside && (
               <button
                 type="button"
@@ -583,28 +607,79 @@ export function BookDetailModal({
           </h3>
 
           {bookReviews.length > 0 ? (
-            <ul className="divide-y divide-[var(--line)] border-t border-b border-[var(--line)]">
-              {bookReviews.map((rev) => (
-                <li key={rev.id} className="py-3.5 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium text-[var(--ink)]">{rev.reviewerName}</p>
-                    <div className="flex items-center gap-0.5" aria-label={`${rev.rating} স্টার`}>
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <Star
-                          key={n}
-                          className={`w-3.5 h-3.5 ${
-                            n <= rev.rating
-                              ? 'fill-[var(--gold)] text-[var(--gold)]'
-                              : 'text-[var(--line)]'
-                          }`}
-                        />
-                      ))}
-                    </div>
+            <>
+              {/* 5-to-1 Star Rating Breakdown */}
+              <div className="grid grid-cols-1 sm:grid-cols-[11rem_1fr] gap-4 items-center bg-[var(--bg)] border border-[var(--line)] p-4">
+                <div className="text-center sm:border-r sm:border-[var(--line)] sm:pr-4">
+                  <p className="font-display text-3xl text-[var(--deep)] dark:text-[var(--gold)] tabular-nums">
+                    {avgRating !== null ? toBengaliDigits(avgRating.toFixed(1)) : '০'}
+                  </p>
+                  <div className="flex items-center justify-center gap-0.5 my-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star
+                        key={n}
+                        className={`w-3.5 h-3.5 ${
+                          avgRating !== null && n <= Math.round(avgRating)
+                            ? 'fill-[var(--gold)] text-[var(--gold)]'
+                            : 'text-[var(--line)]'
+                        }`}
+                      />
+                    ))}
                   </div>
-                  <p className="text-sm text-[var(--muted)] leading-relaxed">{rev.comment}</p>
-                </li>
-              ))}
-            </ul>
+                  <p className="text-xs text-[var(--muted)] tabular-nums">
+                    মোট {toBengaliDigits(bookReviews.length)}টি রিভিউ
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  {ratingCounts.map((row) => {
+                    const pct =
+                      bookReviews.length > 0
+                        ? Math.round((row.count / bookReviews.length) * 100)
+                        : 0;
+                    return (
+                      <div key={row.star} className="flex items-center gap-2 text-xs tabular-nums">
+                        <span className="w-10 text-right text-[var(--muted)] shrink-0">
+                          {toBengaliDigits(row.star)} ★
+                        </span>
+                        <div className="flex-1 h-2 bg-[var(--surface-subtle)] border border-[var(--line)]/60 overflow-hidden rounded-[2px]">
+                          <div
+                            className="h-full bg-[var(--gold)] transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-7 text-right text-[var(--muted)] shrink-0">
+                          {toBengaliDigits(row.count)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <ul className="divide-y divide-[var(--line)] border-t border-b border-[var(--line)]">
+                {bookReviews.map((rev) => (
+                  <li key={rev.id} className="py-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-[var(--ink)]">{rev.reviewerName}</p>
+                      <div className="flex items-center gap-0.5" aria-label={`${rev.rating} স্টার`}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            className={`w-3.5 h-3.5 ${
+                              n <= rev.rating
+                                ? 'fill-[var(--gold)] text-[var(--gold)]'
+                                : 'text-[var(--line)]'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-sm text-[var(--muted)] leading-relaxed">{rev.comment}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : (
             <p className="text-sm text-[var(--muted)]">
               এই বইটি সম্পর্কে এখনো কোনো প্রকাশিত রিভিউ নেই। আপনার মতামত লিখে শুরু করুন!
@@ -679,6 +754,44 @@ export function BookDetailModal({
           </form>
         </section>
       </div>
+
+      {/* Clickable Cover Zoom Lightbox */}
+      {coverZoomOpen && (
+        <div
+          className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/85"
+          role="dialog"
+          aria-modal="true"
+          aria-label="বইয়ের প্রচ্ছদ বড় দৃশ্য"
+          onClick={(e) => {
+            e.stopPropagation();
+            setCoverZoomOpen(false);
+          }}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setCoverZoomOpen(false);
+            }}
+            aria-label="প্রচ্ছদ দৃশ্য বন্ধ করুন"
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <div
+            className="w-full max-w-sm modal-panel"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <BookCover
+              title={book.title}
+              writerName={writerName}
+              color={book.color}
+              coverUrl={book.coverUrl}
+              size="lg"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

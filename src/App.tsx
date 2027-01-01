@@ -9,6 +9,7 @@ import {
   Megaphone,
   Menu,
   Moon,
+  PackageSearch,
   Phone,
   Search,
   Settings2,
@@ -27,13 +28,15 @@ import { BookShelfCarousel } from './components/BookShelfCarousel';
 import { CartDrawer, type CartItem } from './components/CartDrawer';
 import { CategoryLeaderboard } from './components/CategoryLeaderboard';
 import { CategoryVisualStrip } from './components/CategoryVisualStrip';
-import { ComboCard } from './components/ComboCard';
 import { HeroSlider } from './components/HeroSlider';
 import { LookInsideModal } from './components/LookInsideModal';
 import { ManuscriptModal } from './components/ManuscriptModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { NewsEventsSection } from './components/NewsEventsSection';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { PublicationHeritageStrip } from './components/PublicationHeritageStrip';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { StoreFooter } from './components/StoreFooter';
 import { WriterProfilePage } from './components/WriterProfilePage';
 import { useAuth } from './context/AuthContext';
@@ -245,6 +248,9 @@ export default function App() {
   );
   const [lookInsideBook, setLookInsideBook] = useState<Book | null>(null);
   const [manuscriptOpen, setManuscriptOpen] = useState(false);
+  const [orderTrackOpen, setOrderTrackOpen] = useState(false);
+  const [orderTrackCode, setOrderTrackCode] = useState('');
+  const [showAllCatalogBooks, setShowAllCatalogBooks] = useState(false);
 
   const [selectedWriterId, setSelectedWriterId] = useState<string | null>(() =>
     getWriterIdFromLocation(),
@@ -412,11 +418,30 @@ export default function App() {
     void loadCatalog();
   }, [loadCatalog]);
 
+  const writerByIdForTitle = useMemo(() => {
+    const map = new Map<string, Writer>();
+    for (const w of writers) map.set(w.id, w);
+    return map;
+  }, [writers]);
+
   useEffect(() => {
+    const brandName = siteContent.brand.brandName || 'বর্ণবীজ প্রকাশনী';
+    if (selectedBook) {
+      const wName = writerByIdForTitle.get(selectedBook.writerId)?.name ?? brandName;
+      document.title = `${selectedBook.title} — ${wName} | ${brandName}`;
+      return;
+    }
+    if (selectedWriterId) {
+      const w = writerByIdForTitle.get(selectedWriterId);
+      if (w) {
+        document.title = `${w.name} | ${brandName}`;
+        return;
+      }
+    }
     if (siteContent.brand.pageTitle) {
       document.title = siteContent.brand.pageTitle;
     }
-  }, [siteContent.brand.pageTitle]);
+  }, [selectedBook, selectedWriterId, writerByIdForTitle, siteContent.brand.brandName, siteContent.brand.pageTitle]);
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -748,14 +773,18 @@ export default function App() {
   };
 
   const navigateHomeSection = (sectionId: string) => {
+    const resolvedId =
+      sectionId === 'combos' && !document.getElementById('combos') ? 'offers' : sectionId;
     if (selectedWriter) {
       setSelectedWriterId(null);
-      window.history.pushState(null, '', `/#${sectionId}`);
+      window.history.pushState(null, '', `/#${resolvedId}`);
       window.setTimeout(() => {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        const finalId =
+          resolvedId === 'combos' && !document.getElementById('combos') ? 'offers' : resolvedId;
+        document.getElementById(finalId)?.scrollIntoView({ behavior: 'smooth' });
       }, 40);
     } else {
-      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById(resolvedId)?.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
@@ -898,7 +927,8 @@ export default function App() {
             <span className="hidden lg:inline text-white/30" aria-hidden="true">|</span>
             <p className="hidden lg:block truncate text-[#d3e2da]">{brand.tagline}</p>
           </div>
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            <PWAInstallButton variant="topbar" />
             {publicNewsEvents.length > 0 && (
               <button
                 type="button"
@@ -908,6 +938,17 @@ export default function App() {
                 খবর ও ইভেন্ট
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setOrderTrackCode('');
+                setOrderTrackOpen(true);
+              }}
+              className="inline-flex items-center gap-1 hover:text-[var(--gold)] cursor-pointer whitespace-nowrap"
+            >
+              <PackageSearch className="w-3.5 h-3.5 text-[var(--gold)]" />
+              <span>অর্ডার ট্র্যাক</span>
+            </button>
             <button
               type="button"
               onClick={() => setManuscriptOpen(true)}
@@ -1080,17 +1121,51 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 clearAuthError();
                 setAccountOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-sm text-[var(--ink)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-sm text-[var(--ink)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <User className="w-4 h-4" />
               <span className="hidden sm:inline">{loginLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setWishlistFilterActive((prev) => {
+                  const next = !prev;
+                  if (next) navigateHomeSection('books');
+                  return next;
+                });
+              }}
+              aria-pressed={wishlistFilterActive}
+              aria-label={`পছন্দের তালিকা (${toBengaliDigits(wishlistIds.length)})`}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-sm border rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                wishlistFilterActive
+                  ? 'border-[#b83227] bg-[#b83227] text-white'
+                  : 'border-[var(--line)] text-[var(--ink)] hover:border-[#b83227] hover:text-[#b83227]'
+              }`}
+            >
+              <Heart
+                className={`w-4 h-4 ${
+                  wishlistFilterActive ? 'fill-white' : 'text-[#b83227] dark:text-[#f0958b]'
+                }`}
+              />
+              <span className="hidden lg:inline">পছন্দ</span>
+              {wishlistIds.length > 0 && (
+                <span
+                  className={`min-w-[1.2rem] h-4.5 px-1 rounded-full text-[10.5px] font-semibold inline-flex items-center justify-center tabular-nums ${
+                    wishlistFilterActive ? 'bg-white text-[#b83227]' : 'bg-[#b83227]/15 text-[#b83227] dark:text-[#f0958b]'
+                  }`}
+                >
+                  {toBengaliDigits(wishlistIds.length)}
+                </span>
+              )}
             </button>
 
             <button
@@ -1274,7 +1349,7 @@ export default function App() {
             hasNewReleases={newReleaseBooks.length > 0}
             onExploreBooks={() => navigateHomeSection('books')}
             onExploreWriters={() => navigateHomeSection('writers')}
-            onExploreCombos={() => navigateHomeSection('combos')}
+            onExploreCombos={() => navigateHomeSection('offers')}
             onOpenManuscript={() => setManuscriptOpen(true)}
             onNavigateLink={handleNavigateBannerLink}
           />
@@ -1346,41 +1421,6 @@ export default function App() {
                 onOpenWriter={openWriterProfile}
                 onSeeMoreCategory={handleSelectCategoryNav}
               />
-            )}
-
-            {/* Combo Packages Section */}
-            {publicCombos.length > 0 && isDefaultView && (
-              <section id="combos" aria-labelledby="combos-heading" className="pt-12 sm:pt-14">
-                <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
-                  <h2
-                    id="combos-heading"
-                    className="font-display text-2xl sm:text-[1.95rem] text-[var(--ink)]"
-                  >
-                    বিশেষ কম্বো প্যাকেজ
-                  </h2>
-                  {isStaff && (
-                    <button
-                      type="button"
-                      onClick={() => openAdmin('combos')}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 text-xs border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] cursor-pointer"
-                    >
-                      <Settings2 className="w-3.5 h-3.5" />
-                      প্যাকেজ পরিচালনা
-                    </button>
-                  )}
-                </div>
-                <div className="w-full h-px bg-[var(--gold)]/70 mb-6" aria-hidden="true" />
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                  {publicCombos.map((combo) => (
-                    <ComboCard
-                      key={combo.id}
-                      combo={combo}
-                      books={publicBooks}
-                      onAddCombo={handleAddComboToCart}
-                    />
-                  ))}
-                </div>
-              </section>
             )}
 
             {/* Bestseller Shelf (when tagged books exist on default view) */}
@@ -1540,9 +1580,28 @@ export default function App() {
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
-                    {filteredBooks.map(renderBookCard)}
-                  </div>
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                      {(isDefaultView && !showAllCatalogBooks && filteredBooks.length > 12
+                        ? filteredBooks.slice(0, 12)
+                        : filteredBooks
+                      ).map(renderBookCard)}
+                    </div>
+
+                    {isDefaultView && filteredBooks.length > 12 && (
+                      <div className="mt-8 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllCatalogBooks((prev) => !prev)}
+                          className="px-6 py-2.5 text-sm font-medium border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] transition-colors cursor-pointer"
+                        >
+                          {showAllCatalogBooks
+                            ? 'সংক্ষেপে দেখুন'
+                            : `আরও বই দেখুন (${toBengaliDigits(filteredBooks.length - 12)}টি)`}
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {!hasLiveData && isStaff && !loadingCatalog && (
@@ -1784,7 +1843,14 @@ export default function App() {
         onSelectCategory={handleSelectCategoryNav}
         onNavigateSection={navigateHomeSection}
         onOpenManuscript={() => setManuscriptOpen(true)}
+        onOpenOrderTrack={() => {
+          setOrderTrackCode('');
+          setOrderTrackOpen(true);
+        }}
       />
+
+      {/* Offline / Online Network Status Indicator */}
+      <OfflineIndicator />
 
       {/* Brief Add-to-Bag Toast */}
       {cartToast && (
@@ -1843,6 +1909,16 @@ export default function App() {
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
         onClearCart={handleClearCart}
+        onOpenTracking={(code) => {
+          setOrderTrackCode(code);
+          setOrderTrackOpen(true);
+        }}
+      />
+
+      <OrderTrackingModal
+        open={orderTrackOpen}
+        initialOrderCode={orderTrackCode}
+        onClose={() => setOrderTrackOpen(false)}
       />
 
       <BookDetailModal

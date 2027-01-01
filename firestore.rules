@@ -432,6 +432,19 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidOrderTracking(data) {
+      return data.keys().hasAll(['orderCode', 'status', 'deliveryZone', 'paymentMethod', 'total', 'itemCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderCode', 'status', 'deliveryZone', 'paymentMethod', 'total', 'itemCount', 'createdAt', 'updatedAt'])
+        && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
+        && data.status in ['new', 'confirmed', 'shipped', 'done', 'cancelled']
+        && data.deliveryZone in ['dhaka', 'outside', 'pickup']
+        && data.paymentMethod in ['cod', 'bkash']
+        && data.total is int && data.total >= 0 && data.total <= 1005000
+        && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidNewsEvent(data) {
       return data.keys().hasAll(['title', 'category', 'dateText', 'summary', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['title', 'category', 'dateText', 'location', 'summary', 'imageUrl', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
@@ -769,6 +782,35 @@ service cloud.firestore {
         && isStaff();
 
       allow delete: if isVerified() && isValidId(orderId) && isStaff();
+    }
+
+    // ---- PII-Free Customer Order Tracking (Keyed by SHA-256 of orderCode + phone) ----
+    match /orderTracking/{trackingId} {
+      allow get: if trackingId is string && trackingId.matches('^[a-f0-9]{64}$');
+      allow list: if false;
+
+      allow create: if trackingId is string
+        && trackingId.matches('^[a-f0-9]{64}$')
+        && isValidOrderTracking(incoming())
+        && (incoming().status == 'new' || isStaff())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && trackingId is string
+        && trackingId.matches('^[a-f0-9]{64}$')
+        && isValidOrderTracking(incoming())
+        && incoming().orderCode == existing().orderCode
+        && incoming().deliveryZone == existing().deliveryZone
+        && incoming().paymentMethod == existing().paymentMethod
+        && incoming().total == existing().total
+        && incoming().itemCount == existing().itemCount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(trackingId) && isStaff();
     }
 
     // ---- News & Events (Public read, Staff create/update, Admin delete) ----

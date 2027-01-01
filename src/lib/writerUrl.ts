@@ -12,12 +12,156 @@ function isPreviewOrLocalHost(hostname: string): boolean {
   );
 }
 
+const BN_TO_LATIN_DIGITS: Record<string, string> = {
+  '০': '0',
+  '১': '1',
+  '২': '2',
+  '৩': '3',
+  '৪': '4',
+  '৫': '5',
+  '৬': '6',
+  '৭': '7',
+  '৮': '8',
+  '৯': '9',
+};
+
+const BN_VOWELS: Record<string, string> = {
+  অ: 'o',
+  আ: 'a',
+  ই: 'i',
+  ঈ: 'i',
+  উ: 'u',
+  ঊ: 'u',
+  ঋ: 'ri',
+  এ: 'e',
+  ঐ: 'oi',
+  ও: 'o',
+  ঔ: 'ou',
+};
+
+const BN_KAR: Record<string, string> = {
+  'া': 'a',
+  'ি': 'i',
+  'ী': 'i',
+  'ু': 'u',
+  'ূ': 'u',
+  'ৃ': 'ri',
+  'ে': 'e',
+  'ৈ': 'oi',
+  'ো': 'o',
+  'ৌ': 'ou',
+};
+
+const BN_CONSONANTS: Record<string, string> = {
+  ক: 'k',
+  খ: 'kh',
+  গ: 'g',
+  ঘ: 'gh',
+  ঙ: 'ng',
+  চ: 'ch',
+  ছ: 'chh',
+  জ: 'j',
+  ঝ: 'jh',
+  ঞ: 'n',
+  ট: 't',
+  ঠ: 'th',
+  ড: 'd',
+  ঢ: 'dh',
+  ণ: 'n',
+  ত: 't',
+  থ: 'th',
+  দ: 'd',
+  ধ: 'dh',
+  ন: 'n',
+  প: 'p',
+  ফ: 'f',
+  ব: 'b',
+  ভ: 'bh',
+  ম: 'm',
+  য: 'j',
+  র: 'r',
+  ল: 'l',
+  শ: 'sh',
+  ষ: 'sh',
+  স: 's',
+  হ: 'h',
+  ড়: 'r',
+  ঢ়: 'rh',
+  য়: 'y',
+  ৎ: 't',
+  'ং': 'ng',
+  'ঃ': 'h',
+  'ঁ': '',
+};
+
+const BN_SPECIAL_CLUSTERS: Array<[string, string]> = [
+  ['ক্ষ', 'ksh'],
+  ['জ্ঞ', 'gg'],
+  ['ঞ্জ', 'nj'],
+  ['ঞ্চ', 'nch'],
+  ['ঙ্গ', 'ng'],
+  ['ঙ্ক', 'nk'],
+];
+
+function transliterateBengali(text: string): string {
+  let src = text;
+  for (const [cluster, repl] of BN_SPECIAL_CLUSTERS) {
+    src = src.split(cluster).join(repl);
+  }
+  const chars = Array.from(src);
+  let out = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i];
+    if (BN_TO_LATIN_DIGITS[ch]) {
+      out += BN_TO_LATIN_DIGITS[ch];
+      continue;
+    }
+    if (BN_VOWELS[ch]) {
+      out += BN_VOWELS[ch];
+      continue;
+    }
+    if (BN_KAR[ch]) {
+      out += BN_KAR[ch];
+      continue;
+    }
+    if (ch === '্') {
+      // Hasanta suppresses inherent vowel
+      continue;
+    }
+    if (BN_CONSONANTS[ch] !== undefined) {
+      out += BN_CONSONANTS[ch];
+      const next = chars[i + 1];
+      const next2 = chars[i + 2];
+      // Add subtle inherent vowel only between consonants that aren't joined by hasanta or explicit vowel kar
+      if (
+        ch !== 'ং' &&
+        ch !== 'ঃ' &&
+        ch !== 'ঁ' &&
+        ch !== 'ৎ' &&
+        next &&
+        next !== '্' &&
+        !BN_KAR[next] &&
+        !BN_VOWELS[next] &&
+        (BN_CONSONANTS[next] !== undefined || next2 !== undefined) &&
+        BN_CONSONANTS[next] !== undefined
+      ) {
+        out += 'a';
+      }
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 /**
- * Generates a clean URL slug from an English name/title (e.g. "Kazi Nazrul Islam" -> "kazi-nazrul-islam").
+ * Generates a clean URL slug from an English or Bengali name/title
+ * (e.g. "Kazi Nazrul Islam" -> "kazi-nazrul-islam", "গীতাঞ্জলি" -> "gitanjali").
  * Returns empty string if no ASCII letters/digits remain so callers can fall back to a safe ID.
  */
 export function slugifyAscii(raw: string): string {
-  return raw
+  const transliterated = /[\u0980-\u09FF]/.test(raw) ? transliterateBengali(raw) : raw;
+  return transliterated
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')

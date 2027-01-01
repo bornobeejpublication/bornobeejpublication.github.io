@@ -1,7 +1,8 @@
-import { FormEvent, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
+import { MessageCircle, Pencil, Phone, Printer, Search, Trash2, X } from 'lucide-react';
 import {
   LIMITS,
+  type DeliveryZone,
   type HeroBanner,
   type NewsCategory,
   type NewsEvent,
@@ -10,6 +11,7 @@ import {
   type StorefrontConfig,
 } from '../types';
 import {
+  normalizePhoneForLookup,
   removeHeroBanner,
   removeNewsEvent,
   removeOrder,
@@ -38,6 +40,12 @@ const ORDER_STATUS_LABELS: Record<OrderStatus, { label: string; cls: string }> =
   shipped: { label: 'পাঠানো হয়েছে', cls: 'bg-[#6e2940]/15 text-[#6e2940] dark:text-[#e6a4ba]' },
   done: { label: 'সম্পন্ন', cls: 'bg-[#1f5a47]/15 text-[#1f5a47] dark:text-[#8fd1b5]' },
   cancelled: { label: 'বাতিল', cls: 'bg-[#8a2323]/15 text-[#8a2323] dark:text-[#f2a3a3]' },
+};
+
+const DELIVERY_ZONE_LABELS: Record<DeliveryZone, string> = {
+  dhaka: 'ঢাকার ভেতরে',
+  outside: 'ঢাকার বাইরে / সারা দেশ',
+  pickup: 'সরাসরি সংগ্রহ',
 };
 
 const NEWS_CATEGORIES: Array<{ value: NewsCategory; label: string }> = [
@@ -69,6 +77,14 @@ const emptyBannerForm = {
   isPublic: true,
 };
 
+function toWhatsAppInternational(rawPhone: string): string {
+  const digits = normalizePhoneForLookup(rawPhone);
+  if (!digits) return '';
+  if (digits.startsWith('880')) return digits;
+  if (digits.startsWith('0')) return `88${digits}`;
+  return `880${digits}`;
+}
+
 export function AdminExtrasTabs({
   tab,
   isAdmin,
@@ -80,6 +96,10 @@ export function AdminExtrasTabs({
   onNotice,
 }: AdminExtrasTabsProps) {
   const [busy, setBusy] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+
   const [newsForm, setNewsForm] = useState(emptyNewsForm);
   const [bannerForm, setBannerForm] = useState(emptyBannerForm);
   const [announceEnabled, setAnnounceEnabled] = useState(storefront.announcementEnabled);
@@ -90,11 +110,37 @@ export function AdminExtrasTabs({
     'w-full px-3 py-2 text-sm bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none';
   const labelClass = 'block text-xs font-medium text-[var(--muted)] mb-1';
 
-  const handleOrderStatus = async (orderId: string, status: OrderStatus) => {
+  const statusCounts = useMemo(() => {
+    const counts: Record<'all' | OrderStatus, number> = {
+      all: orders.length,
+      new: 0,
+      confirmed: 0,
+      shipped: 0,
+      done: 0,
+      cancelled: 0,
+    };
+    for (const o of orders) {
+      counts[o.status] = (counts[o.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderQuery.trim().toLowerCase();
+    return orders.filter((order) => {
+      if (orderStatusFilter !== 'all' && order.status !== orderStatusFilter) return false;
+      if (!q) return true;
+      return `${order.orderCode} ${order.customerName} ${order.phone} ${order.address}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [orders, orderStatusFilter, orderQuery]);
+
+  const handleOrderStatus = async (order: Order, status: OrderStatus) => {
     setBusy(true);
     onNotice(null);
     try {
-      await updateOrderStatus(orderId, status);
+      await updateOrderStatus(order, status);
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'অর্ডারের স্ট্যাটাস আপডেট হয়েছে।' });
     } catch (err) {
@@ -107,11 +153,11 @@ export function AdminExtrasTabs({
     }
   };
 
-  const handleDeleteOrder = async (orderId: string) => {
+  const handleDeleteOrder = async (order: Order) => {
     setBusy(true);
     onNotice(null);
     try {
-      await removeOrder(orderId);
+      await removeOrder(order.id, order.orderCode, order.phone);
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'অর্ডারটি মুছে ফেলা হয়েছে।' });
     } catch (err) {
@@ -245,90 +291,292 @@ export function AdminExtrasTabs({
       );
     }
 
+    const filterTabs: Array<{ key: 'all' | OrderStatus; label: string }> = [
+      { key: 'all', label: 'সব' },
+      { key: 'new', label: 'নতুন' },
+      { key: 'confirmed', label: 'কনফার্মড' },
+      { key: 'shipped', label: 'পাঠানো হয়েছে' },
+      { key: 'done', label: 'সম্পন্ন' },
+      { key: 'cancelled', label: 'বাতিল' },
+    ];
+
     return (
       <div className="space-y-4">
-        {orders.map((order) => {
-          const badge = ORDER_STATUS_LABELS[order.status] ?? ORDER_STATUS_LABELS.new;
-          return (
-            <article
-              key={order.id}
-              className="bg-[var(--surface)] border border-[var(--line)] p-4 sm:p-5 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--line)]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-sm tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
-                    {order.orderCode}
-                  </span>
-                  <span className={`px-2 py-0.5 text-[11px] font-medium rounded-[2px] ${badge.cls}`}>
-                    {badge.label}
-                  </span>
-                  <span className="text-xs text-[var(--muted)]">
-                    {order.paymentMethod === 'bkash'
-                      ? `বিকাশ${order.bkashTrxId ? ` (${order.bkashTrxId})` : ''}`
-                      : 'ক্যাশ অন ডেলিভারি'}
-                  </span>
-                </div>
+        {/* Status Filter Pills & Search */}
+        <div className="bg-[var(--surface)] border border-[var(--line)] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filterTabs.map((ft) => {
+              const active = orderStatusFilter === ft.key;
+              return (
+                <button
+                  key={ft.key}
+                  type="button"
+                  onClick={() => setOrderStatusFilter(ft.key)}
+                  className={`px-3 py-1.5 text-xs rounded-[2px] border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--deep)] text-white border-[var(--deep)] font-medium'
+                      : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                  }`}
+                >
+                  {ft.label} ({toBengaliDigits(statusCounts[ft.key] ?? 0)})
+                </button>
+              );
+            })}
+          </div>
 
-                <div className="flex items-center gap-2">
-                  <select
-                    aria-label="অর্ডার স্ট্যাটাস"
-                    disabled={busy}
-                    value={order.status}
-                    onChange={(e) => handleOrderStatus(order.id, e.target.value as OrderStatus)}
-                    className="px-2.5 py-1 text-xs bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] cursor-pointer"
-                  >
-                    <option value="new">নতুন</option>
-                    <option value="confirmed">কনফার্মড</option>
-                    <option value="shipped">পাঠানো হয়েছে</option>
-                    <option value="done">সম্পন্ন</option>
-                    <option value="cancelled">বাতিল</option>
-                  </select>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label="অর্ডার মুছুন"
-                    onClick={() => handleDeleteOrder(order.id)}
-                    className="p-1.5 text-[var(--muted)] hover:text-[#8a2323] cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+          <div className="relative">
+            <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              placeholder="অর্ডার কোড, নাম বা মোবাইল নম্বর দিয়ে খুঁজুন…"
+              value={orderQuery}
+              onChange={(e) => setOrderQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
+            />
+          </div>
+        </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                <div className="space-y-1">
-                  <p className="font-medium text-[var(--ink)]">{order.customerName}</p>
-                  <p className="text-xs text-[var(--muted)] tabular-nums">ফোন: {order.phone}</p>
-                  <p className="text-xs text-[var(--muted)]">ঠিকানা: {order.address}</p>
-                  {order.note && (
-                    <p className="text-xs text-[var(--gold-ink)]">মন্তব্য: {order.note}</p>
-                  )}
-                </div>
-
-                <div className="space-y-1 text-xs">
-                  <ul className="space-y-0.5 text-[var(--ink)]">
-                    {order.items.map((item, idx) => (
-                      <li key={`${item.id}-${idx}`} className="flex justify-between gap-2">
-                        <span className="truncate">
-                          {item.title} × {toBengaliDigits(item.qty)}
-                        </span>
-                        <span className="tabular-nums shrink-0">
-                          {item.unitPrice > 0 ? formatBDT(item.unitPrice * item.qty) : '—'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="pt-1.5 border-t border-[var(--line)] flex justify-between font-semibold text-sm">
-                    <span>মোট (ডেলিভারি {formatBDT(order.deliveryCharge)} সহ)</span>
-                    <span className="tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
-                      {formatBDT(order.total)}
+        {filteredOrders.length === 0 ? (
+          <div className="p-8 text-center bg-[var(--surface)] border border-[var(--line)] text-sm text-[var(--muted)]">
+            এই ফিল্টারে কোনো অর্ডার পাওয়া যায়নি।
+          </div>
+        ) : (
+          filteredOrders.map((order) => {
+            const badge = ORDER_STATUS_LABELS[order.status] ?? ORDER_STATUS_LABELS.new;
+            const waPhone = toWhatsAppInternational(order.phone);
+            const waMsg = `আসসালামু আলাইকুম ${order.customerName}, বর্ণবীজ প্রকাশনী থেকে আপনার অর্ডার (${order.orderCode}, মোট ${formatBDT(order.total)}) সম্পর্কে যোগাযোগ করছি।`;
+            return (
+              <article
+                key={order.id}
+                className="bg-[var(--surface)] border border-[var(--line)] p-4 sm:p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--line)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-sm tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
+                      {order.orderCode}
+                    </span>
+                    <span className={`px-2 py-0.5 text-[11px] font-medium rounded-[2px] ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                    <span className="text-xs text-[var(--muted)]">
+                      {order.paymentMethod === 'bkash'
+                        ? `বিকাশ${order.bkashTrxId ? ` (${order.bkashTrxId})` : ''}`
+                        : 'ক্যাশ অন ডেলিভারি'}
                     </span>
                   </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {order.phone && (
+                      <a
+                        href={`tel:${normalizePhoneForLookup(order.phone)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px]"
+                        title="গ্রাহককে কল করুন"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-[var(--deep)] dark:text-[var(--gold)]" />
+                        কল
+                      </a>
+                    )}
+                    {waPhone && (
+                      <a
+                        href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px]"
+                        title="হোয়াটসঅ্যাপ মেসেজ পাঠান"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 text-[#1f5a47] dark:text-[#8fd1b5]" />
+                        WhatsApp
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setInvoiceOrder(order)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer"
+                      title="অর্ডার চালান/রশিদ প্রিন্ট করুন"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      চালান
+                    </button>
+
+                    <select
+                      aria-label="অর্ডার স্ট্যাটাস"
+                      disabled={busy}
+                      value={order.status}
+                      onChange={(e) => handleOrderStatus(order, e.target.value as OrderStatus)}
+                      className="px-2.5 py-1 text-xs bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] cursor-pointer"
+                    >
+                      <option value="new">নতুন</option>
+                      <option value="confirmed">কনফার্মড</option>
+                      <option value="shipped">পাঠানো হয়েছে</option>
+                      <option value="done">সম্পন্ন</option>
+                      <option value="cancelled">বাতিল</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label="অর্ডার মুছুন"
+                      onClick={() => handleDeleteOrder(order)}
+                      className="p-1.5 text-[var(--muted)] hover:text-[#8a2323] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                  <div className="space-y-1">
+                    <p className="font-medium text-[var(--ink)]">{order.customerName}</p>
+                    <p className="text-xs text-[var(--muted)] tabular-nums">ফোন: {order.phone}</p>
+                    <p className="text-xs text-[var(--muted)]">ঠিকানা: {order.address}</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      এলাকা: {DELIVERY_ZONE_LABELS[order.deliveryZone]}
+                    </p>
+                    {order.note && (
+                      <p className="text-xs text-[var(--gold-ink)]">মন্তব্য: {order.note}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 text-xs">
+                    <ul className="space-y-0.5 text-[var(--ink)]">
+                      {order.items.map((item, idx) => (
+                        <li key={`${item.id}-${idx}`} className="flex justify-between gap-2">
+                          <span className="truncate">
+                            {item.title} × {toBengaliDigits(item.qty)}
+                          </span>
+                          <span className="tabular-nums shrink-0">
+                            {item.unitPrice > 0 ? formatBDT(item.unitPrice * item.qty) : '—'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="pt-1.5 border-t border-[var(--line)] flex justify-between font-semibold text-sm">
+                      <span>মোট (ডেলিভারি {formatBDT(order.deliveryCharge)} সহ)</span>
+                      <span className="tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
+                        {formatBDT(order.total)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })
+        )}
+
+        {/* In-DOM Printable Invoice Modal */}
+        {invoiceOrder && (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 print-invoice-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="invoice-title"
+            onClick={() => setInvoiceOrder(null)}
+          >
+            <div
+              id="printable-invoice"
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white text-[#14231e] border border-[#cfd9d3] border-t-4 border-t-[#0f3b30] p-6 sm:p-7 space-y-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#cfd9d3]">
+                <div>
+                  <h3 id="invoice-title" className="font-display text-2xl text-[#0f3b30]">
+                    বর্ণবীজ প্রকাশনী
+                  </h3>
+                  <p className="text-xs text-[#40524b]">অর্ডার চালান ও ডেলিভারি রশিদ</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-[#40524b]">অর্ডার কোড</p>
+                  <p className="font-semibold text-sm tabular-nums text-[#0f3b30]">
+                    {invoiceOrder.orderCode}
+                  </p>
                 </div>
               </div>
-            </article>
-          );
-        })}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-b border-[#cfd9d3] pb-4">
+                <div className="space-y-1">
+                  <p className="font-semibold text-[#0f3b30]">গ্রাহকের তথ্য</p>
+                  <p className="font-medium text-sm">{invoiceOrder.customerName}</p>
+                  <p className="tabular-nums">মোবাইল: {invoiceOrder.phone}</p>
+                  <p>ঠিকানা: {invoiceOrder.address}</p>
+                </div>
+                <div className="space-y-1 sm:text-right">
+                  <p className="font-semibold text-[#0f3b30]">ডেলিভারি ও পেমেন্ট</p>
+                  <p>এলাকা: {DELIVERY_ZONE_LABELS[invoiceOrder.deliveryZone]}</p>
+                  <p>
+                    পেমেন্ট:{' '}
+                    {invoiceOrder.paymentMethod === 'bkash' ? 'বিকাশ' : 'ক্যাশ অন ডেলিভারি'}
+                  </p>
+                  {invoiceOrder.bkashTrxId && (
+                    <p className="tabular-nums">TrxID: {invoiceOrder.bkashTrxId}</p>
+                  )}
+                  <p>
+                    অবস্থা: {(ORDER_STATUS_LABELS[invoiceOrder.status] ?? ORDER_STATUS_LABELS.new).label}
+                  </p>
+                </div>
+              </div>
+
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[#cfd9d3] text-left text-[#40524b]">
+                    <th className="py-1.5 font-medium">বই / প্যাকেজ</th>
+                    <th className="py-1.5 font-medium text-center">পরিমাণ</th>
+                    <th className="py-1.5 font-medium text-right">মূল্য</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf1ed]">
+                  {invoiceOrder.items.map((item, idx) => (
+                    <tr key={`${item.id}-${idx}`}>
+                      <td className="py-2 pr-2">{item.title}</td>
+                      <td className="py-2 text-center tabular-nums">{toBengaliDigits(item.qty)}</td>
+                      <td className="py-2 text-right tabular-nums">
+                        {item.unitPrice > 0 ? formatBDT(item.unitPrice * item.qty) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="border-t border-[#cfd9d3] pt-3 space-y-1 text-xs">
+                <div className="flex justify-between text-[#40524b]">
+                  <span>বইয়ের মোট</span>
+                  <span className="tabular-nums">{formatBDT(invoiceOrder.subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-[#40524b]">
+                  <span>ডেলিভারি চার্জ</span>
+                  <span className="tabular-nums">{formatBDT(invoiceOrder.deliveryCharge)}</span>
+                </div>
+                <div className="flex justify-between text-base font-bold text-[#0f3b30] pt-1.5 border-t border-[#cfd9d3]">
+                  <span>সর্বমোট প্রদেয়</span>
+                  <span className="tabular-nums">{formatBDT(invoiceOrder.total)}</span>
+                </div>
+              </div>
+
+              {invoiceOrder.note && (
+                <p className="text-xs text-[#40524b] bg-[#f5f7f4] p-2.5 border border-[#cfd9d3]">
+                  গ্রাহকের মন্তব্য: {invoiceOrder.note}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 print-hidden-controls">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceOrder(null)}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 text-xs border border-[#cfd9d3] text-[#14231e] rounded-[2px] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  বন্ধ করুন
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0f3b30] text-white rounded-[2px] cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#d9a93a]" />
+                  প্রিন্ট / PDF সেভ
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

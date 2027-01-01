@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ExternalLink, MessageCircle, Moon, Phone, Sun, X } from 'lucide-react';
 import type { SiteContent, SiteInfo } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface StoreFooterProps {
   siteContent: SiteContent;
@@ -13,6 +14,7 @@ interface StoreFooterProps {
   onSelectCategory: (cat: string) => void;
   onNavigateSection: (id: string) => void;
   onOpenManuscript: () => void;
+  onOpenOrderTrack?: () => void;
 }
 
 export function StoreFooter({
@@ -26,6 +28,7 @@ export function StoreFooter({
   onSelectCategory,
   onNavigateSection,
   onOpenManuscript,
+  onOpenOrderTrack,
 }: StoreFooterProps) {
   const { brand, ui, toggles } = siteContent;
   const phoneDigits = (siteInfo.phone || '01330950771').replace(/[^\d]/g, '');
@@ -66,6 +69,9 @@ export function StoreFooter({
                 প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক: {siteInfo.founder}
               </p>
             )}
+            <div className="pt-1">
+              <PWAInstallButton variant="footer" />
+            </div>
           </div>
 
           {/* Column 2: Quick Links */}
@@ -99,6 +105,17 @@ export function StoreFooter({
                   পাণ্ডুলিপি জমা দিন
                 </button>
               </li>
+              {onOpenOrderTrack && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenOrderTrack}
+                    className="hover:text-[var(--gold)] cursor-pointer"
+                  >
+                    অর্ডার ট্র্যাক করুন
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"
