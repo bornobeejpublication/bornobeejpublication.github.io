@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Link2, Pencil, Search } from 'lucide-react';
 import type { Book, SiteContent, Writer } from '../types';
+import { BookCard } from './BookCard';
 import { BookCover } from './BookCover';
 import { WriterPortrait } from './WriterPortrait';
+import { getWriterShareUrl } from '../lib/writerUrl';
 
 interface WriterProfilePageProps {
   writer: Writer;
@@ -14,6 +16,7 @@ interface WriterProfilePageProps {
   onSelectWriter: (writerId: string) => void;
   onSelectBook: (book: Book) => void;
   onEditWriter: (writer: Writer) => void;
+  onAddToCart?: (book: Book) => void;
 }
 
 function splitList(raw?: string): string[] {
@@ -34,6 +37,7 @@ export function WriterProfilePage({
   onSelectWriter,
   onSelectBook,
   onEditWriter,
+  onAddToCart,
 }: WriterProfilePageProps) {
   const labels = content.writers;
   const showAwardsAndNotable = content.toggles.showAwardsAndNotable;
@@ -91,13 +95,31 @@ export function WriterProfilePage({
   }, [allWriters, sideQuery]);
 
   const handleCopyLink = async () => {
+    const shareUrl = getWriterShareUrl(writer.id);
     try {
-      const shareUrl = `${window.location.origin}${window.location.pathname}#writer/${encodeURIComponent(writer.id)}`;
-      await navigator.clipboard.writeText(shareUrl);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback ignored gracefully
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = shareUrl;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {
+        // Fallback ignored gracefully
+      }
     }
   };
 
@@ -271,31 +293,41 @@ export function WriterProfilePage({
                 {labels.emptyWriterBooksMessage}
               </p>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-9">
-                {writerBooks.map((book) => (
-                  <button
-                    key={book.id}
-                    type="button"
-                    onClick={() => onSelectBook(book)}
-                    className="group text-left bg-transparent border-0 p-0 cursor-pointer"
-                  >
-                    <BookCover
-                      title={book.title}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-9 sm:gap-x-7 sm:gap-y-11">
+                {writerBooks.map((book) =>
+                  onAddToCart ? (
+                    <BookCard
+                      key={book.id}
+                      book={book}
                       writerName={writer.name}
-                      color={book.color}
-                      size="md"
+                      onOpenDetail={onSelectBook}
+                      onAddToCart={onAddToCart}
                     />
-                    <div className="pt-3">
-                      <h3 className="font-display text-[1.18rem] text-[var(--ink)] leading-snug group-hover:text-[var(--gold-ink)] transition-colors">
-                        {book.title}
-                      </h3>
-                      <p className="text-sm text-[var(--muted)] mt-0.5">
-                        {book.type}
-                        {book.year ? ` · ${book.year}` : ''}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                  ) : (
+                    <button
+                      key={book.id}
+                      type="button"
+                      onClick={() => onSelectBook(book)}
+                      className="group text-left bg-transparent border-0 p-0 cursor-pointer"
+                    >
+                      <BookCover
+                        title={book.title}
+                        writerName={writer.name}
+                        color={book.color}
+                        size="md"
+                      />
+                      <div className="pt-3">
+                        <h3 className="font-display text-[1.18rem] text-[var(--ink)] leading-snug group-hover:text-[var(--gold-ink)] transition-colors">
+                          {book.title}
+                        </h3>
+                        <p className="text-sm text-[var(--muted)] mt-0.5">
+                          {book.type}
+                          {book.year ? ` · ${book.year}` : ''}
+                        </p>
+                      </div>
+                    </button>
+                  ),
+                )}
               </div>
             )}
           </section>

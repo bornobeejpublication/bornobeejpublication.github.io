@@ -23,9 +23,9 @@
         },
         "photoUrl": {
           "type": "string",
-          "maxLength": 300,
-          "pattern": "^(https://.*|http://.*|)$",
-          "description": "Optional portrait photo URL."
+          "maxLength": 140000,
+          "pattern": "^(https://.*|http://.*|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+|)$",
+          "description": "Optional portrait photo URL or compressed raster image data URL."
         },
         "birthDate": {
           "type": "string",
@@ -155,6 +155,58 @@
           "maxLength": 300,
           "pattern": "^(https://.*|http://.*|)$",
           "description": "Optional external link to blog review or excerpt."
+        },
+        "price": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional selling price in BDT (supports Bengali or English numerals)."
+        },
+        "originalPrice": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional cover/list price before discount in BDT."
+        },
+        "inStock": {
+          "type": "boolean",
+          "description": "Optional stock availability indicator (defaults to true when omitted)."
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 140000,
+          "pattern": "^(https://.*|http://.*|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+|)$",
+          "description": "Optional real cover image URL or compressed raster image data URL; falls back to cloth-bound cover."
+        },
+        "sampleExcerpt": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Optional sample reading excerpt for the Look Inside reader modal."
+        },
+        "binding": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional binding type, e.g. হার্ডকভার or পেপারব্যাক."
+        },
+        "edition": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional edition label, e.g. ১ম সংস্করণ."
+        },
+        "paperQuality": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional paper quality note, e.g. ৮০ গ্রাম অফসেট."
+        },
+        "isNewRelease": {
+          "type": "boolean",
+          "description": "Optional badge and shelf flag for new releases."
+        },
+        "isBestseller": {
+          "type": "boolean",
+          "description": "Optional badge and shelf flag for bestsellers."
+        },
+        "isPreOrder": {
+          "type": "boolean",
+          "description": "Optional badge and shelf flag for pre-order books."
         },
         "isPublic": {
           "type": "boolean",
@@ -395,6 +447,154 @@
         }
       },
       "required": ["brand", "hero", "books", "writers", "contact", "ui", "toggles", "updatedBy", "updatedAt"]
+    },
+    "Combo": {
+      "title": "Combo",
+      "description": "A bundled book package offer with discounted combo pricing.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "bookIds": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 128 },
+          "maxItems": 10
+        },
+        "price": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "originalPrice": { "type": "string", "maxLength": 30 },
+        "isPublic": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "bookIds", "price", "isPublic", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A reader review and 1-5 star rating for a published book, moderated by staff.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "reviewerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "reviewerName", "rating", "comment", "approved", "createdAt"]
+    },
+    "BookRequest": {
+      "title": "BookRequest",
+      "description": "Reader restock notification or pre-order request for a book.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "requestType": { "type": "string", "enum": ["restock", "preorder"] },
+        "readerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "done"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "requestType", "readerName", "phone", "status", "createdAt"]
+    },
+    "Manuscript": {
+      "title": "Manuscript",
+      "description": "Author manuscript submission sent to Bornobeej Prakashani editors.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "synopsis": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "sampleUrl": { "type": "string", "maxLength": 300, "pattern": "^(https://.*|http://.*|)$" },
+        "status": { "type": "string", "enum": ["new", "reviewing", "accepted", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "phone", "bookTitle", "category", "synopsis", "status", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Direct website customer order with COD or bKash details and status tracking.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "deliveryZone": { "type": "string", "enum": ["dhaka", "outside", "pickup"] },
+        "deliveryCharge": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash"] },
+        "bkashTrxId": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array", "maxItems": 25 },
+        "subtotal": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "total": { "type": "integer", "minimum": 0, "maximum": 1005000 },
+        "status": { "type": "string", "enum": ["new", "confirmed", "shipped", "done", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "customerName", "phone", "address", "deliveryZone", "deliveryCharge", "paymentMethod", "items", "subtotal", "total", "status", "createdAt"]
+    },
+    "NewsEvent": {
+      "title": "NewsEvent",
+      "description": "Publisher news, book fair stall info, launch events, and announcements.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["bookfair", "launch", "news", "event"] },
+        "dateText": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 140000,
+          "pattern": "^(https://.*|http://.*|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+|)$"
+        },
+        "isPublic": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "dateText", "summary", "isPublic", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HeroBanner": {
+      "title": "HeroBanner",
+      "description": "Custom promotional poster slides for the homepage hero banner slider.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 260 },
+        "ctaLabel": { "type": "string", "maxLength": 60 },
+        "ctaLink": { "type": "string", "maxLength": 300 },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 140000,
+          "pattern": "^(https://.*|http://.*|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+)$"
+        },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "isPublic": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "imageUrl", "sortOrder", "isPublic", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StorefrontConfig": {
+      "title": "StorefrontConfig",
+      "description": "Top announcement bar configuration stored at /siteInfo/storefront.",
+      "type": "object",
+      "properties": {
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 220 },
+        "announcementLink": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementEnabled", "announcementText", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -421,6 +621,34 @@
     "/accessRoles/{emailKey}": {
       "schema": { "$ref": "#/entities/AccessRole" },
       "description": "Email-keyed allowlist controlling who may log in as admin or moderator."
+    },
+    "/combos/{comboId}": {
+      "schema": { "$ref": "#/entities/Combo" },
+      "description": "Publicly readable combo book packages; writable by staff and deletable by admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Publicly submittable reader reviews (approved=false); only approved reviews readable publicly; moderated by staff."
+    },
+    "/bookRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/BookRequest" },
+      "description": "Publicly submittable restock/pre-order alerts; readable and manageable only by staff."
+    },
+    "/manuscripts/{manuscriptId}": {
+      "schema": { "$ref": "#/entities/Manuscript" },
+      "description": "Publicly submittable author manuscripts; readable and manageable only by staff."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Publicly submittable customer orders locked to status='new'; readable and manageable only by staff."
+    },
+    "/newsEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/NewsEvent" },
+      "description": "Publicly readable news and event cards; writable by staff and deletable by admin."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/HeroBanner" },
+      "description": "Publicly readable custom hero poster slides; writable by staff and deletable by admin."
     }
   }
 }

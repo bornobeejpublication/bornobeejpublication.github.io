@@ -1,4 +1,4 @@
-import type { Book, SiteInfo, Writer } from '../types';
+import type { Book, Combo, SiteInfo, Writer } from '../types';
 
 export const STARTER_WRITERS: Writer[] = [
   {
@@ -47,6 +47,12 @@ export const STARTER_BOOKS: Book[] = [
     type: 'কবিতা',
     color: '#243f6b',
     year: '১৯১০',
+    price: '২৪০',
+    originalPrice: '৩০০',
+    inStock: true,
+    isBestseller: true,
+    sampleExcerpt:
+      'আমার মাথা নত করে দাও হে তোমার\nচরণধুলার তলে।\nসকল অহংকার হে আমার\nডুবাও চোখের জলে।\n\nআমারে না যেন করি প্রচার\nআমার আপন কাজে,\nতোমারি ইচ্ছা করো হে পূর্ণ\nআমার জীবনমাঝে।',
     about: 'গান ও কবিতার সংকলন, প্রথম প্রকাশ ১৯১০। ভক্তি, প্রকৃতি ও মানবমনের গভীর সুর এতে একত্রে বাঁধা পড়েছে।',
     note: 'নমুনা নোট — প্রশাসনিক প্যানেল থেকে সম্পাদকের নিজস্ব মন্তব্য এখানে যুক্ত করুন।',
     isPublic: true,
@@ -60,6 +66,12 @@ export const STARTER_BOOKS: Book[] = [
     type: 'উপন্যাস',
     color: '#1f5a47',
     year: '১৯১০',
+    price: '৩৮০',
+    originalPrice: '৪৫০',
+    inStock: true,
+    isNewRelease: true,
+    sampleExcerpt:
+      'শ্রাবণ মাসের সকালে মেঘ কাটিয়া গিয়া নির্মল রৌদ্রে কলিকাতার আকাশ ভরিয়া গিয়াছে। রাস্তায় গাড়ি-ঘোড়ার বিরাম নাই, ফেরিওয়ালা অবিশ্রাম হাঁকিয়া চলিয়াছে—এমন সময়ে বাড়ির দোতালার বারান্দায় বসিয়া বিনয় রাস্তার দৃশ্য দেখিতেছিল।',
     about: 'পরিচয়, ধর্ম ও সমাজ নিয়ে লেখা উপন্যাস। উনিশ শতকের বাংলায় আত্মপরিচয় ও মানবতাবাদের জটিল প্রশ্ন এতে উঠে এসেছে।',
     note: 'নমুনা নোট — প্রশাসনিক প্যানেল থেকে সম্পাদকের নিজস্ব মন্তব্য এখানে যুক্ত করুন।',
     isPublic: true,
@@ -73,6 +85,13 @@ export const STARTER_BOOKS: Book[] = [
     type: 'উপন্যাস',
     color: '#6e2940',
     year: '১৯৭২',
+    price: '২২০',
+    originalPrice: '২৬০',
+    inStock: true,
+    isBestseller: true,
+    isNewRelease: true,
+    sampleExcerpt:
+      'আমরা যে বাড়িতে থাকি তার নাম ছিল ‘নন্দিত নরকে’ না, সে নাম আমি পরে দিয়েছি। তখন সকালবেলা সূর্য ওঠার আগে রাবেয়া আপা বারান্দায় দাঁড়িয়ে আকাশের দিকে তাকিয়ে থাকত। আমাদের ছোট পরিবারে হাসি আর নীরবতা পাশাপাশি থাকত।',
     about: 'একটি মধ্যবিত্ত পরিবারের গল্প। লেখকের প্রথম প্রকাশিত উপন্যাস, যা বাংলা কথাসাহিত্যে এক নতুন স্বর এনেছিল।',
     note: 'নমুনা নোট — প্রশাসনিক প্যানেল থেকে সম্পাদকের নিজস্ব মন্তব্য এখানে যুক্ত করুন।',
     isPublic: true,
@@ -86,8 +105,39 @@ export const STARTER_BOOKS: Book[] = [
     type: 'উপন্যাস',
     color: '#7a5310',
     year: '১৯৭৩',
+    price: '২১০',
+    originalPrice: '২৫০',
+    inStock: true,
+    isNewRelease: true,
+    sampleExcerpt:
+      'তখন বর্ষাকাল। আকাশজুড়ে ঘন কালো মেঘ। টিনের চালে বৃষ্টির শব্দে মনটা কেমন উদাস হয়ে যায়। মা বারান্দায় বসে পান সাজছেন, আর ছোট বোনটি জানালার গ্রিল ধরে তাকিয়ে আছে ভিজে যাওয়া পথটার দিকে।',
     about: 'মধ্যবিত্ত পরিবারের সম্পর্ক, স্মৃতি ও নীরব বেদনার গল্প। সংক্ষিপ্ত পরিসরে মানবীয় মমতার এক অসামান্য আখ্যান।',
     note: 'নমুনা নোট — প্রশাসনিক প্যানেল থেকে সম্পাদকের নিজস্ব মন্তব্য এখানে যুক্ত করুন।',
+    isPublic: true,
+    createdBy: 'starter',
+    isPreview: true,
+  },
+];
+
+export const STARTER_COMBOS: Combo[] = [
+  {
+    id: 'tagore-classic-set',
+    title: 'রবীন্দ্রনাথ ক্লাসিক প্যাকেজ (২টি বই)',
+    description: 'গীতাঞ্জলি ও গোরা—চিরায়ত বাংলা সাহিত্যের দুটি অমূল্য গ্রন্থ একসাথে বিশেষ ছাড়ে।',
+    bookIds: ['gitanjali', 'gora'],
+    price: '৫৫০',
+    originalPrice: '৭৫০',
+    isPublic: true,
+    createdBy: 'starter',
+    isPreview: true,
+  },
+  {
+    id: 'humayun-early-set',
+    title: 'হুমায়ূন আহমেদ বিশেষ সেট (২টি বই)',
+    description: 'নন্দিত নরকে ও শঙ্খনীল কারাগার—পাঠকপ্রিয় দুটি প্রথম দিকের উপন্যাসের সংগ্রহ।',
+    bookIds: ['nandita-noroke', 'shonkhonil-karagar'],
+    price: '৩৯০',
+    originalPrice: '৫১০',
     isPublic: true,
     createdBy: 'starter',
     isPreview: true,
@@ -106,3 +156,36 @@ export const STARTER_SITE_INFO: SiteInfo = {
   blogUrl: 'https://bornobeejpublications.blogspot.com/',
   isPreview: true,
 };
+
+export const DEFAULT_STOREFRONT_CONFIG = {
+  announcementEnabled: true,
+  announcementText: 'সারা দেশে হোম ডেলিভারি · বিশেষ ছাড় ও নতুন প্রকাশনা চলছে · যোগাযোগ: 01330-950771',
+  announcementLink: '#books',
+};
+
+export const STARTER_NEWS_EVENTS = [
+  {
+    id: 'boimela-update-2027',
+    title: 'অমর একুশে বইমেলা প্রস্তুতি ও নতুন বইয়ের তালিকা',
+    category: 'bookfair' as const,
+    dateText: 'ফেব্রুয়ারি ২০২৭',
+    location: 'বাংলা একাডেমি ও সোহরাওয়ার্দী উদ্যান',
+    summary:
+      'আসন্ন বইমেলায় বর্ণবীজ প্রকাশনীর নতুন কবিতা, উপন্যাস ও প্রবন্ধের বই নিয়ে আমরা আসছি। স্টল নম্বর ও বিস্তারিত সময়সূচি শীঘ্রই জানানো হবে।',
+    isPublic: true,
+    createdBy: 'starter',
+    isPreview: true,
+  },
+  {
+    id: 'manuscript-call-2027',
+    title: 'নতুন পাণ্ডুলিপি আহ্বান চলছে',
+    category: 'news' as const,
+    dateText: 'সারা বছর উন্মুক্ত',
+    location: 'অনলাইন জমা',
+    summary:
+      'গল্প, উপন্যাস, কবিতা, প্রবন্ধ ও শিশুতোষ বইয়ের মৌলিক পাণ্ডুলিপি সরাসরি আমাদের ওয়েবসাইটের ফর্মের মাধ্যমে পাঠাতে পারবেন।',
+    isPublic: true,
+    createdBy: 'starter',
+    isPreview: true,
+  },
+];

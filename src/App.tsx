@@ -1,34 +1,182 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ExternalLink, Moon, Search, Settings2, Sun } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  ExternalLink,
+  Feather,
+  Heart,
+  Megaphone,
+  Menu,
+  Moon,
+  Phone,
+  Search,
+  Settings2,
+  ShieldCheck,
+  ShoppingBag,
+  Sun,
+  Truck,
+  User,
+  X,
+} from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
 import { AdminStudioModal } from './components/AdminStudioModal';
-import { BookCover } from './components/BookCover';
+import { BookCard } from './components/BookCard';
 import { BookDetailModal } from './components/BookDetailModal';
-import { WriterPortrait } from './components/WriterPortrait';
+import { BookShelfCarousel } from './components/BookShelfCarousel';
+import { CartDrawer, type CartItem } from './components/CartDrawer';
+import { CategoryLeaderboard } from './components/CategoryLeaderboard';
+import { CategoryVisualStrip } from './components/CategoryVisualStrip';
+import { ComboCard } from './components/ComboCard';
+import { HeroSlider } from './components/HeroSlider';
+import { LookInsideModal } from './components/LookInsideModal';
+import { ManuscriptModal } from './components/ManuscriptModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { NewsEventsSection } from './components/NewsEventsSection';
+import { PublicationHeritageStrip } from './components/PublicationHeritageStrip';
+import { StoreFooter } from './components/StoreFooter';
 import { WriterProfilePage } from './components/WriterProfilePage';
 import { useAuth } from './context/AuthContext';
 import {
+  fetchAllBannersForAdmin,
   fetchAllBooksForAdmin,
+  fetchAllCombosForAdmin,
+  fetchAllNewsEventsForAdmin,
   fetchAllWritersForAdmin,
+  fetchApprovedReviews,
+  fetchPublicBanners,
   fetchPublicBooks,
+  fetchPublicCombos,
+  fetchPublicNewsEvents,
   fetchPublicWriters,
   fetchSiteContent,
   fetchSiteInfo,
+  fetchStorefrontConfig,
   fetchUserBookmarks,
   toggleUserBookmark,
 } from './lib/catalogService';
 import { DEFAULT_SITE_CONTENT, mergeSiteContent } from './lib/defaultSiteContent';
-import { STARTER_BOOKS, STARTER_SITE_INFO, STARTER_WRITERS } from './lib/seedData';
-import type { Book, Bookmark, SiteContent, SiteInfo, Writer } from './types';
+import { formatBDT, parsePriceNumber, toBengaliDigits } from './lib/price';
+import {
+  getBookIdFromLocation,
+  getBookPath,
+  getWriterIdFromLocation,
+  getWriterPath,
+  isBookRouteActive,
+  isWriterRouteActive,
+} from './lib/writerUrl';
+import {
+  DEFAULT_STOREFRONT_CONFIG,
+  STARTER_BOOKS,
+  STARTER_COMBOS,
+  STARTER_NEWS_EVENTS,
+  STARTER_SITE_INFO,
+  STARTER_WRITERS,
+} from './lib/seedData';
+import type {
+  Book,
+  Bookmark,
+  Combo,
+  HeroBanner,
+  NewsEvent,
+  Review,
+  SiteContent,
+  SiteInfo,
+  StorefrontConfig,
+  Writer,
+} from './types';
 import type { AdminTab } from './components/AdminStudioModal';
+
+const CART_STORAGE_KEY = 'bornobeej-cart';
+const WISHLIST_STORAGE_KEY = 'bornobeej-wishlist';
+const RECENT_BOOKS_STORAGE_KEY = 'bornobeej-recent-books';
+
+type SortOrder = 'default' | 'price-asc' | 'price-desc';
+
+function loadStoredStringList(key: string, maxItems?: number): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const clean = parsed.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+    return maxItems ? clean.slice(0, maxItems) : clean;
+  } catch {
+    return [];
+  }
+}
+
+function loadStoredCart(): CartItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const normalized: CartItem[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry.quantity !== 'number' || entry.quantity <= 0) continue;
+      if (
+        (entry.kind === 'book' || entry.kind === 'combo') &&
+        typeof entry.id === 'string'
+      ) {
+        normalized.push({
+          kind: entry.kind,
+          id: entry.id,
+          quantity: Math.floor(entry.quantity),
+        });
+      } else if (typeof entry.bookId === 'string') {
+        // Backward compatibility with previous cart shape
+        normalized.push({
+          kind: 'book',
+          id: entry.bookId,
+          quantity: Math.floor(entry.quantity),
+        });
+      }
+    }
+    return normalized;
+  } catch {
+    return [];
+  }
+}
 
 function SectionHeading({ id, title }: { id: string; title: string }) {
   return (
-    <div className="flex items-center gap-4 mb-8">
-      <h2 id={id} className="font-display text-3xl sm:text-[2.15rem] text-[var(--ink)] shrink-0">
+    <div className="flex items-center gap-4 mb-6">
+      <h2 id={id} className="font-display text-2xl sm:text-[1.95rem] text-[var(--ink)] shrink-0">
         {title}
       </h2>
-      <span className="flex-1 h-px bg-[var(--gold)]/75" aria-hidden="true" />
+      <span className="flex-1 h-px bg-[var(--gold)]/70" aria-hidden="true" />
+    </div>
+  );
+}
+
+function AuthorCircle({ name, photoUrl }: { name: string; photoUrl?: string }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [photoUrl]);
+
+  const initial = name.trim()[0] || 'ল';
+  const showPhoto = Boolean(photoUrl?.trim() && !failed);
+
+  return (
+    <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-full p-1 border-2 border-[var(--line)] group-hover:border-[var(--gold)] transition-colors bg-[var(--surface)] overflow-hidden">
+      <div className="w-full h-full rounded-full overflow-hidden bg-[var(--deep)] text-[var(--gold)] grid place-items-center">
+        {showPhoto ? (
+          <img
+            src={photoUrl}
+            alt={name}
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+            className="w-full h-full object-cover object-top"
+          />
+        ) : (
+          <span className="font-display text-4xl leading-none select-none">{initial}</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -54,6 +202,12 @@ export default function App() {
 
   const [writers, setWriters] = useState<Writer[]>(STARTER_WRITERS);
   const [books, setBooks] = useState<Book[]>(STARTER_BOOKS);
+  const [combos, setCombos] = useState<Combo[]>(STARTER_COMBOS);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [newsEvents, setNewsEvents] = useState<NewsEvent[]>(STARTER_NEWS_EVENTS);
+  const [heroBanners, setHeroBanners] = useState<HeroBanner[]>([]);
+  const [storefrontConfig, setStorefrontConfig] =
+    useState<StorefrontConfig>(DEFAULT_STOREFRONT_CONFIG);
   const [siteInfo, setSiteInfo] = useState<SiteInfo>(STARTER_SITE_INFO);
   const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
   const [hasLiveData, setHasLiveData] = useState(false);
@@ -63,20 +217,94 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
 
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
+    loadStoredStringList(WISHLIST_STORAGE_KEY),
+  );
+  const [wishlistFilterActive, setWishlistFilterActive] = useState(false);
+  const [recentBookIds, setRecentBookIds] = useState<string[]>(() =>
+    loadStoredStringList(RECENT_BOOKS_STORAGE_KEY, 8),
+  );
+
   const [search, setSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const [allCatOpen, setAllCatOpen] = useState(false);
+  const catDropdownRef = useRef<HTMLDivElement>(null);
+
   const [activeCategory, setActiveCategory] = useState('');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('default');
+
+  const [cartItems, setCartItems] = useState<CartItem[]>(loadStoredCart);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartToast, setCartToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
-  const [selectedWriterId, setSelectedWriterId] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const match = window.location.hash.match(/^#writer\/(.+)$/);
-    return match ? decodeURIComponent(match[1]) : null;
-  });
+  const [pendingBookRouteId, setPendingBookRouteId] = useState<string | null>(() =>
+    getBookIdFromLocation(),
+  );
+  const [lookInsideBook, setLookInsideBook] = useState<Book | null>(null);
+  const [manuscriptOpen, setManuscriptOpen] = useState(false);
+
+  const [selectedWriterId, setSelectedWriterId] = useState<string | null>(() =>
+    getWriterIdFromLocation(),
+  );
   const [accountOpen, setAccountOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('books');
   const [adminEditBook, setAdminEditBook] = useState<Book | null>(null);
   const [adminEditWriter, setAdminEditWriter] = useState<Writer | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [cartItems]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [wishlistIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(recentBookIds));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [recentBookIds]);
+
+  useEffect(() => {
+    const onMouseDown = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setSearchFocused(false);
+      }
+      if (
+        catDropdownRef.current &&
+        !catDropdownRef.current.contains(event.target as Node)
+      ) {
+        setAllCatOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const toggleTheme = () => {
     setDarkMode((prev) => {
@@ -96,9 +324,28 @@ export default function App() {
     setLoadingCatalog(true);
     setCatalogNotice(null);
     try {
-      const [fetchedWriters, fetchedBooks, fetchedInfo, fetchedContent] = await Promise.all([
+      const [
+        fetchedWriters,
+        fetchedBooks,
+        fetchedCombos,
+        fetchedReviews,
+        fetchedNews,
+        fetchedBanners,
+        fetchedStorefront,
+        fetchedInfo,
+        fetchedContent,
+      ] = await Promise.all([
         isStaff ? fetchAllWritersForAdmin() : fetchPublicWriters(),
         isStaff ? fetchAllBooksForAdmin() : fetchPublicBooks(),
+        (isStaff ? fetchAllCombosForAdmin() : fetchPublicCombos()).catch(() => [] as Combo[]),
+        fetchApprovedReviews().catch(() => [] as Review[]),
+        (isStaff ? fetchAllNewsEventsForAdmin() : fetchPublicNewsEvents()).catch(
+          () => [] as NewsEvent[],
+        ),
+        (isStaff ? fetchAllBannersForAdmin() : fetchPublicBanners()).catch(
+          () => [] as HeroBanner[],
+        ),
+        fetchStorefrontConfig().catch(() => null),
         fetchSiteInfo(),
         fetchSiteContent().catch(() => null),
       ]);
@@ -107,6 +354,15 @@ export default function App() {
       setHasLiveData(liveExists);
       setWriters(liveExists ? fetchedWriters : STARTER_WRITERS);
       setBooks(liveExists ? fetchedBooks : STARTER_BOOKS);
+      setCombos(liveExists ? fetchedCombos : STARTER_COMBOS);
+      setReviews(fetchedReviews);
+      setNewsEvents(fetchedNews.length > 0 ? fetchedNews : liveExists ? [] : STARTER_NEWS_EVENTS);
+      setHeroBanners(fetchedBanners);
+      setStorefrontConfig(
+        fetchedStorefront
+          ? { ...DEFAULT_STOREFRONT_CONFIG, ...fetchedStorefront }
+          : DEFAULT_STOREFRONT_CONFIG,
+      );
       const mergedInfo: SiteInfo = fetchedInfo
         ? {
             ...STARTER_SITE_INFO,
@@ -139,6 +395,11 @@ export default function App() {
       setHasLiveData(false);
       setWriters(STARTER_WRITERS);
       setBooks(STARTER_BOOKS);
+      setCombos(STARTER_COMBOS);
+      setReviews([]);
+      setNewsEvents(STARTER_NEWS_EVENTS);
+      setHeroBanners([]);
+      setStorefrontConfig(DEFAULT_STOREFRONT_CONFIG);
       setSiteInfo(STARTER_SITE_INFO);
       setSiteContent(DEFAULT_SITE_CONTENT);
       setCatalogNotice('লাইভ তালিকা লোড করা যায়নি; বর্তমানে সংরক্ষিত নমুনা তালিকা দেখানো হচ্ছে।');
@@ -158,13 +419,29 @@ export default function App() {
   }, [siteContent.brand.pageTitle]);
 
   useEffect(() => {
-    const syncFromHash = () => {
-      const match = window.location.hash.match(/^#writer\/(.+)$/);
-      setSelectedWriterId(match ? decodeURIComponent(match[1]) : null);
+    const syncFromLocation = () => {
+      setSelectedWriterId(getWriterIdFromLocation());
+      const bookId = getBookIdFromLocation();
+      setPendingBookRouteId(bookId);
+      if (!bookId) setSelectedBook(null);
     };
-    window.addEventListener('hashchange', syncFromHash);
-    return () => window.removeEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!pendingBookRouteId || loadingCatalog) return;
+    const found = books.find((b) => b.id === pendingBookRouteId && (b.isPublic || isStaff));
+    if (found) {
+      setSelectedBook(found);
+      setRecentBookIds((prev) => [found.id, ...prev.filter((id) => id !== found.id)].slice(0, 8));
+      setPendingBookRouteId(null);
+    }
+  }, [pendingBookRouteId, books, loadingCatalog, isStaff]);
 
   const uid = user?.uid;
   useEffect(() => {
@@ -187,6 +464,28 @@ export default function App() {
 
   const publicWriters = useMemo(() => writers.filter((w) => w.isPublic), [writers]);
   const publicBooks = useMemo(() => books.filter((b) => b.isPublic), [books]);
+  const publicCombos = useMemo(() => combos.filter((c) => c.isPublic), [combos]);
+  const publicNewsEvents = useMemo(() => newsEvents.filter((n) => n.isPublic), [newsEvents]);
+  const publicHeroBanners = useMemo(() => heroBanners.filter((b) => b.isPublic), [heroBanners]);
+  const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+  const recentBooks = useMemo(
+    () =>
+      recentBookIds
+        .map((id) => publicBooks.find((b) => b.id === id))
+        .filter((b): b is Book => Boolean(b))
+        .slice(0, 4),
+    [recentBookIds, publicBooks],
+  );
+
+  const ratingByBookId = useMemo(() => {
+    const map = new Map<string, { sum: number; count: number }>();
+    for (const rev of reviews) {
+      if (!rev.approved) continue;
+      const cur = map.get(rev.bookId) ?? { sum: 0, count: 0 };
+      map.set(rev.bookId, { sum: cur.sum + rev.rating, count: cur.count + 1 });
+    }
+    return map;
+  }, [reviews]);
 
   const writerById = useMemo(() => {
     const map = new Map<string, Writer>();
@@ -194,24 +493,189 @@ export default function App() {
     return map;
   }, [writers]);
 
+  const writerNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const w of writers) map.set(w.id, w.name);
+    return map;
+  }, [writers]);
+
   const allCatLabel = siteContent.books.allCategoryLabel || 'সব';
   const effectiveCategory = activeCategory || allCatLabel;
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(publicBooks.map((b) => b.type).filter(Boolean)));
-    return [allCatLabel, ...unique];
+  const categoryEntries = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of publicBooks) {
+      if (!b.type) continue;
+      counts.set(b.type, (counts.get(b.type) ?? 0) + 1);
+    }
+    return [
+      { label: allCatLabel, count: publicBooks.length },
+      ...Array.from(counts.entries()).map(([label, count]) => ({ label, count })),
+    ];
   }, [publicBooks, allCatLabel]);
+
+  const bestsellerBooks = useMemo(
+    () => publicBooks.filter((b) => b.isBestseller),
+    [publicBooks],
+  );
+  const newReleaseBooks = useMemo(
+    () => publicBooks.filter((b) => b.isNewRelease),
+    [publicBooks],
+  );
+  const preOrderBooks = useMemo(
+    () => publicBooks.filter((b) => b.isPreOrder),
+    [publicBooks],
+  );
 
   const filteredBooks = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return publicBooks.filter((b) => {
+    const list = publicBooks.filter((b) => {
+      if (wishlistFilterActive && !wishlistSet.has(b.id)) return false;
       const matchesCat = effectiveCategory === allCatLabel || b.type === effectiveCategory;
       if (!matchesCat) return false;
       if (!q) return true;
       const wName = writerById.get(b.writerId)?.name ?? '';
       return `${b.title} ${wName} ${b.type}`.toLowerCase().includes(q);
     });
-  }, [publicBooks, effectiveCategory, allCatLabel, search, writerById]);
+
+    if (sortOrder === 'default') return list;
+    return [...list].sort((a, b) => {
+      const pa = parsePriceNumber(a.price);
+      const pb = parsePriceNumber(b.price);
+      if (pa === null && pb === null) return 0;
+      if (pa === null) return 1;
+      if (pb === null) return -1;
+      return sortOrder === 'price-asc' ? pa - pb : pb - pa;
+    });
+  }, [
+    publicBooks,
+    wishlistFilterActive,
+    wishlistSet,
+    effectiveCategory,
+    allCatLabel,
+    search,
+    writerById,
+    sortOrder,
+  ]);
+
+  const instantMatches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return { books: [] as Book[], writers: [] as Writer[] };
+    const matchedBooks = publicBooks
+      .filter((b) => {
+        const wName = writerById.get(b.writerId)?.name ?? '';
+        return `${b.title} ${wName} ${b.type}`.toLowerCase().includes(q);
+      })
+      .slice(0, 6);
+    const matchedWriters = publicWriters
+      .filter((w) =>
+        `${w.name} ${w.englishName ?? ''} ${w.role ?? ''}`.toLowerCase().includes(q),
+      )
+      .slice(0, 3);
+    return { books: matchedBooks, writers: matchedWriters };
+  }, [search, publicBooks, publicWriters, writerById]);
+
+  const cartCount = useMemo(
+    () =>
+      cartItems.reduce((sum, item) => {
+        const exists =
+          item.kind === 'combo'
+            ? publicCombos.some((c) => c.id === item.id)
+            : publicBooks.some((b) => b.id === item.id);
+        return exists ? sum + item.quantity : sum;
+      }, 0),
+    [cartItems, publicBooks, publicCombos],
+  );
+
+  const showToast = (text: string) => {
+    setCartToast(text);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setCartToast(null);
+    }, 3000);
+  };
+
+  const toggleWishlist = (bookId: string) => {
+    setWishlistIds((prev) => {
+      const exists = prev.includes(bookId);
+      const next = exists ? prev.filter((id) => id !== bookId) : [bookId, ...prev];
+      showToast(exists ? 'পছন্দের তালিকা থেকে সরানো হয়েছে' : 'পছন্দের তালিকায় যোগ হয়েছে');
+      return next;
+    });
+  };
+
+  const openBookDetail = (book: Book) => {
+    setSelectedBook(book);
+    setRecentBookIds((prev) => [book.id, ...prev.filter((id) => id !== book.id)].slice(0, 8));
+    if (!book.isPreview && typeof window !== 'undefined') {
+      const nextPath = getBookPath(book.id);
+      if (window.location.pathname !== nextPath || window.location.hash) {
+        window.history.pushState(null, '', nextPath);
+      }
+    }
+  };
+
+  const closeBookDetail = () => {
+    setSelectedBook(null);
+    setPendingBookRouteId(null);
+    if (typeof window !== 'undefined' && isBookRouteActive()) {
+      const fallback = selectedWriterId ? getWriterPath(selectedWriterId) : '/';
+      window.history.pushState(null, '', fallback);
+    }
+  };
+
+  const handleAddToCart = (book: Book) => {
+    if (book.inStock === false) return;
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.kind === 'book' && item.id === book.id);
+      if (existing) {
+        return prev.map((item) =>
+          item.kind === 'book' && item.id === book.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item,
+        );
+      }
+      return [...prev, { kind: 'book', id: book.id, quantity: 1 }];
+    });
+    showToast(`“${book.title}” ব্যাগে যোগ হয়েছে`);
+  };
+
+  const handleAddComboToCart = (combo: Combo) => {
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.kind === 'combo' && item.id === combo.id);
+      if (existing) {
+        return prev.map((item) =>
+          item.kind === 'combo' && item.id === combo.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item,
+        );
+      }
+      return [...prev, { kind: 'combo', id: combo.id, quantity: 1 }];
+    });
+    showToast(`“${combo.title}” ব্যাগে যোগ হয়েছে`);
+  };
+
+  const handleUpdateCartQty = (kind: 'book' | 'combo', id: string, delta: number) => {
+    setCartItems((prev) =>
+      prev
+        .map((item) =>
+          item.kind === kind && item.id === id
+            ? { ...item, quantity: item.quantity + delta }
+            : item,
+        )
+        .filter((item) => item.quantity > 0),
+    );
+  };
+
+  const handleRemoveCartItem = (kind: 'book' | 'combo', id: string) => {
+    setCartItems((prev) => prev.filter((item) => !(item.kind === kind && item.id === id)));
+  };
+
+  const handleClearCart = () => {
+    setCartItems([]);
+  };
 
   const savedBookIds = useMemo(() => new Set(bookmarks.map((bm) => bm.bookId)), [bookmarks]);
 
@@ -232,7 +696,6 @@ export default function App() {
     if (!user) return;
     const book = books.find((b) => b.id === bookId);
     if (!book) {
-      // Fall back to direct deletion using bookmark snapshot
       setBookmarks((prev) => prev.filter((bm) => bm.bookId !== bookId));
       await toggleUserBookmark(
         user.uid,
@@ -261,18 +724,19 @@ export default function App() {
   );
 
   const openWriterProfile = (writerId: string) => {
+    setSearchFocused(false);
     setSelectedWriterId(writerId);
-    const nextHash = `#writer/${encodeURIComponent(writerId)}`;
-    if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash;
+    const nextPath = getWriterPath(writerId);
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(null, '', nextPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const closeWriterProfile = (scrollToWriters = true) => {
     setSelectedWriterId(null);
-    if (window.location.hash.startsWith('#writer/')) {
-      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}`);
+    if (isWriterRouteActive()) {
+      window.history.pushState(null, '', '/');
     }
     if (scrollToWriters) {
       window.setTimeout(() => {
@@ -286,11 +750,48 @@ export default function App() {
   const navigateHomeSection = (sectionId: string) => {
     if (selectedWriter) {
       setSelectedWriterId(null);
-      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#${sectionId}`);
+      window.history.pushState(null, '', `/#${sectionId}`);
       window.setTimeout(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
       }, 40);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
     }
+  };
+
+  const handleSelectCategoryNav = (catLabel: string) => {
+    setWishlistFilterActive(false);
+    setActiveCategory(catLabel === allCatLabel ? '' : catLabel);
+    navigateHomeSection('books');
+  };
+
+  const handleNavigateBannerLink = (href: string) => {
+    const trimmed = href.trim();
+    if (!trimmed) return;
+    if (trimmed.startsWith('#')) {
+      navigateHomeSection(trimmed.slice(1));
+      return;
+    }
+    if (trimmed.startsWith('/writer/')) {
+      const id = decodeURIComponent(trimmed.slice('/writer/'.length).split(/[/?#]/)[0] || '');
+      if (id) openWriterProfile(id);
+      return;
+    }
+    if (trimmed.startsWith('/book/')) {
+      const id = decodeURIComponent(trimmed.slice('/book/'.length).split(/[/?#]/)[0] || '');
+      const found = publicBooks.find((b) => b.id === id);
+      if (found) openBookDetail(found);
+      return;
+    }
+    if (/^https?:\/\//i.test(trimmed)) {
+      window.location.href = trimmed;
+    }
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSearchFocused(false);
+    navigateHomeSection('books');
   };
 
   const openBookEdit = (book: Book) => {
@@ -320,47 +821,131 @@ export default function App() {
     return siteContent.brand.moderatorButton;
   }, [user, isAdmin, siteContent.brand]);
 
-  const navLinks = useMemo(
-    () =>
-      [
-        siteContent.toggles.showBooksSection
-          ? { id: 'books', label: siteContent.brand.navBooks }
-          : null,
-        siteContent.toggles.showWritersSection
-          ? { id: 'writers', label: siteContent.brand.navWriters }
-          : null,
-        siteContent.toggles.showAboutSection
-          ? { id: 'about', label: siteContent.brand.navAbout }
-          : null,
-        siteContent.toggles.showContactSection
-          ? { id: 'contact', label: siteContent.brand.navContact }
-          : null,
-      ].filter((item): item is { id: string; label: string } => Boolean(item)),
-    [siteContent.brand, siteContent.toggles],
-  );
-
-  const { brand, hero, books: bookCopy, writers: writerCopy, contact: contactCopy, ui, toggles } =
+  const { brand, books: bookCopy, writers: writerCopy, contact: contactCopy, ui, toggles } =
     siteContent;
+  const phoneDigits = (siteInfo.phone || '').replace(/[^\d+]/g, '');
+
+  const showDropdown =
+    searchFocused &&
+    search.trim().length > 0 &&
+    (instantMatches.books.length > 0 || instantMatches.writers.length > 0);
+
+  const isDefaultView =
+    !search.trim() &&
+    !wishlistFilterActive &&
+    effectiveCategory === allCatLabel &&
+    sortOrder === 'default';
+
+  const renderBookCard = (book: Book) => {
+    const wName = writerById.get(book.writerId)?.name ?? 'অজ্ঞাত লেখক';
+    const stats = ratingByBookId.get(book.id);
+    return (
+      <BookCard
+        key={book.id}
+        book={book}
+        writerName={wName}
+        ratingAvg={stats ? stats.sum / stats.count : null}
+        ratingCount={stats?.count ?? 0}
+        isWishlisted={wishlistSet.has(book.id)}
+        onOpenDetail={openBookDetail}
+        onOpenWriter={openWriterProfile}
+        onAddToCart={handleAddToCart}
+        onToggleWishlist={toggleWishlist}
+      />
+    );
+  };
+
+  const showAnnouncement =
+    storefrontConfig.announcementEnabled && Boolean(storefrontConfig.announcementText.trim());
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)]">
-      {/* Deep Green Library Header & Hero */}
-      <div className="bg-[var(--deep)] text-[#f1f5f2]">
-        <header className="max-w-[68rem] mx-auto px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-6">
-          {/* Zone 1: Official Seal + Brand Wordmark */}
+    <div id="top" className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)] pb-16 md:pb-0">
+      {/* Slim Top Announcement Bar */}
+      {showAnnouncement && (
+        <div className="bg-[var(--deep)] text-[#f3efe5] border-b border-[var(--gold)]/40 text-[12px] sm:text-[13px]">
+          <div className="max-w-[78rem] mx-auto px-4 sm:px-6 min-h-8 py-1.5 flex items-center justify-center gap-2 text-center">
+            <Megaphone className="w-3.5 h-3.5 text-[var(--gold)] shrink-0" aria-hidden="true" />
+            {storefrontConfig.announcementLink?.trim() ? (
+              <button
+                type="button"
+                onClick={() => handleNavigateBannerLink(storefrontConfig.announcementLink || '')}
+                className="hover:text-[var(--gold)] transition-colors cursor-pointer"
+              >
+                {storefrontConfig.announcementText}
+              </button>
+            ) : (
+              <span>{storefrontConfig.announcementText}</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Slim Brand Top Utility Bar (Rokomari-Style) */}
+      <div className="bg-[var(--deep)] text-[#ecf3ef] text-xs border-b border-white/10">
+        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 h-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            {phoneDigits ? (
+              <a
+                href={`tel:${phoneDigits}`}
+                className="inline-flex items-center gap-1.5 hover:text-[var(--gold)] tabular-nums whitespace-nowrap font-medium"
+              >
+                <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
+                <span>হটলাইন: {siteInfo.phone}</span>
+              </a>
+            ) : (
+              <p className="truncate">{brand.tagline}</p>
+            )}
+            <span className="hidden lg:inline text-white/30" aria-hidden="true">|</span>
+            <p className="hidden lg:block truncate text-[#d3e2da]">{brand.tagline}</p>
+          </div>
+          <div className="flex items-center gap-4 shrink-0">
+            {publicNewsEvents.length > 0 && (
+              <button
+                type="button"
+                onClick={() => navigateHomeSection('news')}
+                className="hidden sm:inline-flex items-center gap-1 hover:text-[var(--gold)] cursor-pointer whitespace-nowrap"
+              >
+                খবর ও ইভেন্ট
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setManuscriptOpen(true)}
+              className="hidden md:inline-flex items-center gap-1 hover:text-[var(--gold)] cursor-pointer whitespace-nowrap"
+            >
+              <Feather className="w-3 h-3 text-[var(--gold)]" />
+              পাণ্ডুলিপি জমা দিন
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={darkMode ? ui.lightModeLabel : ui.darkModeLabel}
+              className="inline-flex items-center gap-1 hover:text-[var(--gold)] cursor-pointer whitespace-nowrap"
+            >
+              {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {darkMode ? ui.lightModeLabel : ui.darkModeLabel}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Crisp Sticky Rokomari-Style Header with Pill Search Bar */}
+      <header className="sticky top-0 z-40 bg-[var(--surface)]/95 backdrop-blur-sm border-b border-[var(--line)]/70 shadow-[0_2px_10px_-6px_rgba(15,59,48,0.12)]">
+        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 h-16 sm:h-[4.6rem] flex items-center justify-between gap-3 sm:gap-6">
           <a
             href="#top"
-            id="top"
             onClick={(e) => {
               if (selectedWriter) {
                 e.preventDefault();
                 closeWriterProfile(false);
               }
             }}
-            className="inline-flex items-center gap-3 font-display text-[1.45rem] sm:text-[1.68rem] text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-2.5 sm:gap-3 font-display text-[1.25rem] sm:text-[1.5rem] text-[var(--deep)] dark:text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
           >
             {toggles.showLogoInHeader && (
-              <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white p-1 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
+              <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-0.5 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
                 <img
                   src={brand.logoUrl}
                   alt=""
@@ -372,125 +957,296 @@ export default function App() {
             <span>{brand.brandName}</span>
           </a>
 
-          {/* Zone 2: Clean Single-Line Navigation Links */}
-          <nav
-            aria-label="প্রধান নেভিগেশন"
-            className="hidden md:flex items-center gap-7 text-[0.98rem] text-[#e6eee9]"
-          >
-            {navLinks.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                onClick={() => navigateHomeSection(item.id)}
-                className="whitespace-nowrap shrink-0 hover:text-[var(--gold)] underline-offset-4 hover:underline transition-colors"
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-
-          {/* Zone 3: Single Primary Action */}
-          <button
-            type="button"
-            onClick={() => {
-              clearAuthError();
-              setAccountOpen(true);
-            }}
-            className="px-4 py-1.5 text-sm border border-[var(--gold)] text-[#f1f5f2] hover:bg-[var(--gold)] hover:text-[#14231e] rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {loginLabel}
-          </button>
-        </header>
-
-        {/* Mobile compact single-line nav row */}
-        <nav
-          aria-label="মোবাইল নেভিগেশন"
-          className="md:hidden max-w-[68rem] mx-auto px-5 pb-3 flex items-center gap-5 overflow-x-auto text-sm text-[#d6e3dc]"
-        >
-          {navLinks.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              onClick={() => navigateHomeSection(item.id)}
-              className="whitespace-nowrap shrink-0 hover:text-[var(--gold)]"
+          {/* Desktop Rounded Pill Search Bar */}
+          <div ref={searchContainerRef} className="hidden md:block flex-1 max-w-2xl relative">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center rounded-full border border-[var(--deep)]/45 dark:border-[var(--gold)]/55 bg-[var(--surface)] p-1 focus-within:border-[var(--deep)] dark:focus-within:border-[var(--gold)] focus-within:ring-2 focus-within:ring-[var(--deep)]/15 transition-all"
             >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-
-        {!selectedWriter && (
-        <div
-          className={`max-w-[68rem] mx-auto px-5 sm:px-6 pt-12 sm:pt-16 pb-16 sm:pb-20 grid grid-cols-1 gap-12 items-center ${
-            toggles.showHeroStack ? 'md:grid-cols-2' : 'md:grid-cols-1 max-w-[46rem]'
-          }`}
-        >
-          <div className="text-left">
-            <h1 className="font-display text-[clamp(2.4rem,6vw,4.25rem)] leading-[1.2] text-[#f7f9f7] mb-5">
-              {hero.headlineLine1}
-              {hero.headlineLine2 && (
-                <>
-                  <br />
-                  {hero.headlineLine2}
-                </>
-              )}
-            </h1>
-            <p className="text-[#c5d6ce] text-[1.08rem] max-w-[32rem] mb-8 leading-relaxed">
-              {hero.subtitle}
-            </p>
-            {hero.ctaLabel && (
-              <a
-                href={toggles.showBooksSection ? '#books' : toggles.showWritersSection ? '#writers' : '#contact'}
-                className="inline-block px-6 py-2.5 bg-[var(--gold)] text-[#14231e] font-semibold rounded-[2px] border border-[var(--gold)] hover:brightness-95 transition whitespace-nowrap"
+              <div className="relative flex-1">
+                <input
+                  type="search"
+                  value={search}
+                  onFocus={() => setSearchFocused(true)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setSearchFocused(true);
+                  }}
+                  placeholder={bookCopy.searchPlaceholder}
+                  aria-label={bookCopy.searchPlaceholder}
+                  className="w-full h-9 pl-4 pr-9 text-sm bg-transparent text-[var(--ink)] border-0 focus:outline-none"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="খুঁজুন মুছে ফেলুন"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                aria-label="খুঁজুন"
+                className="h-9 px-5 bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] rounded-full inline-flex items-center justify-center gap-1.5 text-sm font-medium cursor-pointer transition-colors shrink-0"
               >
-                {hero.ctaLabel}
-              </a>
+                <Search className="w-3.5 h-3.5" />
+                <span>খুঁজুন</span>
+              </button>
+            </form>
+
+            {showDropdown && (
+              <div className="absolute left-0 right-0 top-[calc(100%+6px)] bg-[var(--surface)] border border-[var(--line)] shadow-xl rounded-lg overflow-hidden z-50">
+                {instantMatches.books.length > 0 && (
+                  <div>
+                    <p className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--muted)] bg-[var(--surface-subtle)] border-b border-[var(--line)]">
+                      বই
+                    </p>
+                    <ul className="divide-y divide-[var(--line)]">
+                      {instantMatches.books.map((book) => {
+                        const wName = writerNameById.get(book.writerId) ?? 'অজ্ঞাত লেখক';
+                        const priceNum = parsePriceNumber(book.price);
+                        return (
+                          <li key={book.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchFocused(false);
+                                openBookDetail(book);
+                              }}
+                              className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+                            >
+                              <span
+                                className="w-7 h-10 shrink-0 rounded-[2px] border border-[var(--gold)]/70"
+                                style={{ backgroundColor: book.color }}
+                                aria-hidden="true"
+                              />
+                              <span className="flex-1 min-w-0">
+                                <span className="block font-display text-sm text-[var(--ink)] truncate">
+                                  {book.title}
+                                </span>
+                                <span className="block text-xs text-[var(--muted)] truncate">
+                                  {wName} · {book.type}
+                                </span>
+                              </span>
+                              {priceNum && (
+                                <span className="text-xs font-semibold tabular-nums text-[var(--deep)] dark:text-[var(--gold)] shrink-0">
+                                  {formatBDT(priceNum)}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {instantMatches.writers.length > 0 && (
+                  <div>
+                    <p className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--muted)] bg-[var(--surface-subtle)] border-y border-[var(--line)]">
+                      লেখক
+                    </p>
+                    <ul className="divide-y divide-[var(--line)]">
+                      {instantMatches.writers.map((w) => (
+                        <li key={w.id}>
+                          <button
+                            type="button"
+                            onClick={() => openWriterProfile(w.id)}
+                            className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+                          >
+                            <span className="w-7 h-7 rounded-full bg-[var(--deep)] text-[var(--gold)] font-display text-sm grid place-items-center shrink-0">
+                              {w.name.trim()[0] || 'ল'}
+                            </span>
+                            <span className="flex-1 min-w-0">
+                              <span className="block font-display text-sm text-[var(--ink)] truncate">
+                                {w.name}
+                              </span>
+                              {w.role && (
+                                <span className="block text-xs text-[var(--muted)] truncate">
+                                  {w.role}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          {/* Iconic Fanned Trio of Cloth-Bound Covers */}
-          {toggles.showHeroStack && (
-            <div
-              className="flex justify-center items-center h-[18rem] sm:h-[20rem] select-none"
-              aria-hidden="true"
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                clearAuthError();
+                setAccountOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-sm text-[var(--ink)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <div
-                className="hero-stack-card w-[8.5rem] sm:w-[9.2rem] h-[13rem] sm:h-[14rem] -mr-5 -rotate-[9deg] rounded-[2px] hover:-rotate-[12deg] hover:-translate-y-1"
-                style={{ backgroundColor: hero.stack1Color }}
-              >
-                <div className="hero-stack-inner font-display text-xl sm:text-[1.4rem] text-[#fdfaf2]">
-                  <span className="w-6 h-px bg-[#d9a93a]/70 mb-4" />
-                  <span>{hero.stack1Label}</span>
-                  <span className="w-6 h-px bg-[#d9a93a]/70 mt-4" />
-                </div>
-              </div>
+              <User className="w-4 h-4" />
+              <span className="hidden sm:inline">{loginLabel}</span>
+            </button>
 
-              <div
-                className="hero-stack-card w-[9.8rem] sm:w-[10.8rem] h-[15.2rem] sm:h-[16.4rem] z-10 rounded-[2px] hover:-translate-y-2"
-                style={{ backgroundColor: hero.stack2Color }}
-              >
-                <div className="hero-stack-inner font-display text-2xl sm:text-[1.6rem] text-[#fdfaf2]">
-                  <span className="w-8 h-px bg-[#d9a93a]/75 mb-5" />
-                  <span>{hero.stack2Label}</span>
-                  <span className="w-8 h-px bg-[#d9a93a]/75 mt-5" />
-                </div>
-              </div>
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              aria-label={`বইয়ের ব্যাগ (${toBengaliDigits(cartCount)})`}
+              className="relative inline-flex items-center gap-1.5 px-3 py-2 text-sm text-[var(--ink)] border border-[var(--line)] hover:border-[var(--deep)] dark:hover:border-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4 text-[var(--deep)] dark:text-[var(--gold)]" />
+              <span className="hidden sm:inline">ব্যাগ</span>
+              {cartCount > 0 && (
+                <span className="min-w-[1.25rem] h-5 px-1 rounded-full bg-[#c9382b] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums">
+                  {toBengaliDigits(cartCount)}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
 
-              <div
-                className="hero-stack-card w-[8.5rem] sm:w-[9.2rem] h-[13rem] sm:h-[14rem] -ml-5 rotate-[9deg] rounded-[2px] hover:rotate-[12deg] hover:-translate-y-1"
-                style={{ backgroundColor: hero.stack3Color }}
+        <div className="md:hidden px-4 pb-3">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex items-center rounded-full border border-[var(--deep)]/40 bg-[var(--bg)] p-0.5"
+          >
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={bookCopy.searchPlaceholder}
+              aria-label={bookCopy.searchPlaceholder}
+              className="flex-1 h-8 px-3.5 text-sm bg-transparent text-[var(--ink)] border-0 focus:outline-none"
+            />
+            <button
+              type="submit"
+              aria-label="খুঁজুন"
+              className="h-8 px-3.5 bg-[var(--deep)] text-[#f1f5f2] rounded-full inline-flex items-center justify-center shrink-0"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        </div>
+      </header>
+
+      {/* Clean White Sub-Navigation Bar with "সকল ক্যাটাগরি" Dropdown */}
+      <nav
+        aria-label="বিভাগ ও মেনু"
+        className="bg-[var(--surface)] text-[var(--ink)] border-b border-[var(--line)] relative z-30"
+      >
+        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 h-12 flex items-center gap-4 sm:gap-6">
+          {toggles.showBooksSection && (
+            <div ref={catDropdownRef} className="relative shrink-0">
+              <button
+                type="button"
+                aria-expanded={allCatOpen}
+                onClick={() => setAllCatOpen((prev) => !prev)}
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--deep)] hover:text-white border border-[var(--line)] text-xs sm:text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap"
               >
-                <div className="hero-stack-inner font-display text-xl sm:text-[1.4rem] text-[#fdfaf2]">
-                  <span className="w-6 h-px bg-[#d9a93a]/70 mb-4" />
-                  <span>{hero.stack3Label}</span>
-                  <span className="w-6 h-px bg-[#d9a93a]/70 mt-4" />
+                <Menu className="w-3.5 h-3.5" />
+                <span>সকল ক্যাটাগরি</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${allCatOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {allCatOpen && (
+                <div className="absolute left-0 top-[calc(100%+8px)] w-64 sm:w-80 bg-[var(--surface)] border border-[var(--line)] rounded-lg shadow-2xl p-3 z-50 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                  {categoryEntries.map((cat) => {
+                    const active = effectiveCategory === cat.label;
+                    return (
+                      <button
+                        key={cat.label}
+                        type="button"
+                        onClick={() => {
+                          setAllCatOpen(false);
+                          handleSelectCategoryNav(cat.label);
+                        }}
+                        className={`px-3 py-2 rounded-md text-left text-xs sm:text-[13px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--deep)] text-white'
+                            : 'hover:bg-[var(--surface-subtle)] text-[var(--ink)]'
+                        }`}
+                      >
+                        <span className="truncate">{cat.label}</span>
+                        <span
+                          className={`text-[10.5px] tabular-nums ${
+                            active ? 'text-[var(--gold)]' : 'text-[var(--muted)]'
+                          }`}
+                        >
+                          {toBengaliDigits(cat.count)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </div>
           )}
+
+          <div className="flex items-center gap-5 sm:gap-6 overflow-x-auto text-[13px] sm:text-sm h-full">
+            {toggles.showBooksSection &&
+              categoryEntries.slice(0, 5).map((cat) => {
+                const isSelected = !selectedWriter && effectiveCategory === cat.label;
+                return (
+                  <button
+                    key={cat.label}
+                    type="button"
+                    onClick={() => handleSelectCategoryNav(cat.label)}
+                    className={`whitespace-nowrap shrink-0 h-full border-b-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-[var(--deep)] dark:border-[var(--gold)] text-[var(--deep)] dark:text-[var(--gold)] font-semibold'
+                        : 'border-transparent text-[var(--ink)]/85 hover:text-[var(--deep)] dark:hover:text-[var(--gold)]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+
+            <button
+              type="button"
+              onClick={() => navigateHomeSection('offers')}
+              className="whitespace-nowrap shrink-0 h-full border-b-2 border-transparent text-[#7a2c24] dark:text-[#f0b4a9] font-medium hover:opacity-80 transition-opacity cursor-pointer"
+            >
+              বাক্স ভর্তি বই ও অফার
+            </button>
+
+            {toggles.showWritersSection && (
+              <button
+                type="button"
+                onClick={() => navigateHomeSection('writers')}
+                className="whitespace-nowrap shrink-0 h-full border-b-2 border-transparent text-[var(--ink)]/85 hover:text-[var(--deep)] dark:hover:text-[var(--gold)] transition-colors cursor-pointer"
+              >
+                {brand.navWriters}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setManuscriptOpen(true)}
+              className="whitespace-nowrap shrink-0 h-full border-b-2 border-transparent text-[var(--gold-ink)] font-medium hover:opacity-80 transition-opacity cursor-pointer"
+            >
+              পাণ্ডুলিপি জমা
+            </button>
+
+            {toggles.showContactSection && (
+              <button
+                type="button"
+                onClick={() => navigateHomeSection('contact')}
+                className="whitespace-nowrap shrink-0 h-full border-b-2 border-transparent text-[var(--ink)]/85 hover:text-[var(--deep)] dark:hover:text-[var(--gold)] transition-colors cursor-pointer"
+              >
+                {brand.navContact}
+              </button>
+            )}
+          </div>
         </div>
-        )}
-      </div>
+      </nav>
 
       {/* Main Content */}
       {selectedWriter ? (
@@ -503,428 +1259,621 @@ export default function App() {
             isAdmin={isStaff}
             onBack={() => closeWriterProfile(true)}
             onSelectWriter={openWriterProfile}
-            onSelectBook={(book) => setSelectedBook(book)}
+            onSelectBook={openBookDetail}
             onEditWriter={openWriterEdit}
+            onAddToCart={handleAddToCart}
           />
         </main>
       ) : (
-      <main className="flex-1 max-w-[68rem] w-full mx-auto px-5 sm:px-6 pb-16">
-        {catalogNotice && (
-          <div className="mt-8 px-4 py-3 text-sm border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]">
-            {catalogNotice}
-          </div>
-        )}
+        <main className="flex-1 w-full pb-16">
+          {/* Dynamic Homepage Slider */}
+          <HeroSlider
+            content={siteContent}
+            customBanners={publicHeroBanners}
+            hasCombos={publicCombos.length > 0}
+            hasNewReleases={newReleaseBooks.length > 0}
+            onExploreBooks={() => navigateHomeSection('books')}
+            onExploreWriters={() => navigateHomeSection('writers')}
+            onExploreCombos={() => navigateHomeSection('combos')}
+            onOpenManuscript={() => setManuscriptOpen(true)}
+            onNavigateLink={handleNavigateBannerLink}
+          />
 
-        {/* Books Catalogue Section */}
-        {toggles.showBooksSection && (
-          <section id="books" aria-labelledby="books-heading" className="pt-16 sm:pt-20">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-              <h2 id="books-heading" className="font-display text-3xl sm:text-[2.15rem] text-[var(--ink)]">
-                {bookCopy.heading}
-              </h2>
-              {isStaff && (
-                <button
-                  type="button"
-                  onClick={() => openAdmin('books')}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 text-sm border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Settings2 className="w-4 h-4" />
-                  {bookCopy.manageButton}
-                </button>
-              )}
-            </div>
-            <div className="w-full h-px bg-[var(--gold)]/75 mb-7" aria-hidden="true" />
-
-            {/* Search & Interactive Category Filters */}
-            <div className="flex flex-wrap items-center gap-2.5 mb-9">
-              <div className="relative flex-1 min-w-[14rem] max-w-xs">
-                <Search
-                  className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={bookCopy.searchPlaceholder}
-                  aria-label={bookCopy.searchPlaceholder}
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
-                />
+          <div className="max-w-[78rem] mx-auto px-4 sm:px-6">
+            {/* Concise Bookstore Trust Strip */}
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 border border-[var(--line)] bg-[var(--surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--line)]">
+              <div className="px-5 py-4 flex items-center gap-3.5">
+                <BookOpen className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
+                <div>
+                  <p className="font-medium text-sm text-[var(--ink)]">মানসম্মত প্রকাশনা</p>
+                  <p className="text-xs text-[var(--muted)]">সম্পাদিত ও মূল বাংলা সাহিত্য</p>
+                </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="বিভাগ অনুযায়ী ফিল্টার">
-                {categories.map((cat) => {
-                  const active = effectiveCategory === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setActiveCategory(cat)}
-                      className={`px-4 py-2 text-sm rounded-[2px] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-[var(--deep)] text-[#f1f5f2] border-[var(--deep)]'
-                          : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
+              <div className="px-5 py-4 flex items-center gap-3.5">
+                <Truck className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
+                <div>
+                  <p className="font-medium text-sm text-[var(--ink)]">সারা দেশে ডেলিভারি</p>
+                  <p className="text-xs text-[var(--muted)]">ঢাকার ভেতরে ৳৬০ · বাইরে ৳১২০</p>
+                </div>
+              </div>
+              <div className="px-5 py-4 flex items-center gap-3.5">
+                <ShieldCheck className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
+                <div>
+                  <p className="font-medium text-sm text-[var(--ink)]">সহজ সরাসরি অর্ডার</p>
+                  <p className="text-xs text-[var(--muted)]">হোয়াটসঅ্যাপ ও ফোনে নিশ্চিতকরণ</p>
+                </div>
               </div>
             </div>
 
-            {loadingCatalog ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-6 gap-y-10">
-                {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="animate-pulse">
-                    <div className="aspect-[2/3] w-full bg-[var(--line)]/50 rounded-[2px]" />
-                    <div className="h-4 w-3/4 bg-[var(--line)]/50 mt-3" />
-                    <div className="h-3 w-1/2 bg-[var(--line)]/40 mt-2" />
-                  </div>
-                ))}
-              </div>
-            ) : filteredBooks.length === 0 ? (
-              <div className="py-12 text-center border border-[var(--line)] bg-[var(--surface)]">
-                <p className="text-[var(--muted)] mb-4">{bookCopy.emptyMessage}</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    setActiveCategory('');
-                  }}
-                  className="px-4 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] hover:bg-[var(--gold)]/10 cursor-pointer"
-                >
-                  {bookCopy.resetFilterLabel}
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-6 sm:gap-x-7 gap-y-10">
-                {filteredBooks.map((book) => {
-                  const wName = writerById.get(book.writerId)?.name ?? 'অজ্ঞাত লেখক';
-                  return (
-                    <button
-                      key={book.id}
-                      type="button"
-                      onClick={() => setSelectedBook(book)}
-                      className="group text-left bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-[var(--gold)]"
-                    >
-                      <BookCover title={book.title} writerName={wName} color={book.color} size="md" />
-                      <div className="pt-3.5">
-                        <h3 className="font-display text-[1.22rem] text-[var(--ink)] leading-snug group-hover:text-[var(--gold-ink)] transition-colors">
-                          {book.title}
-                        </h3>
-                        <p className="text-sm text-[var(--muted)] mt-0.5 leading-snug">
-                          {wName}
-                          <span className="mx-1.5" aria-hidden="true">·</span>
-                          {book.type}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+            {catalogNotice && (
+              <div className="mt-6 px-4 py-3 text-sm border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]">
+                {catalogNotice}
               </div>
             )}
 
-            {!hasLiveData && isStaff && !loadingCatalog && (
-              <p className="mt-8 text-sm text-[var(--muted)]">
-                দ্রষ্টব্য: বর্তমানে খসড়ার নমুনা তালিকা দেখানো হচ্ছে। স্থায়ীভাবে সংরক্ষণ ও সম্পাদনার জন্য{' '}
-                <button
-                  type="button"
-                  onClick={() => openAdmin('books')}
-                  className="underline text-[var(--gold-ink)] cursor-pointer"
-                >
-                  প্রকাশনী ব্যবস্থাপনা
-                </button>{' '}
-                খুলুন।
-              </p>
+            {/* Rokomari-Style Visual "বিভাগ অনুযায়ী খুঁজুন" Strip */}
+            {isDefaultView && toggles.showBooksSection && (
+              <CategoryVisualStrip
+                categories={categoryEntries}
+                allCategoryLabel={allCatLabel}
+                books={publicBooks}
+                onSelectCategory={handleSelectCategoryNav}
+              />
             )}
-          </section>
-        )}
 
-        {/* Writers Directory Section */}
-        {toggles.showWritersSection && (
-          <section id="writers" aria-labelledby="writers-heading" className="pt-20 sm:pt-24">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-              <h2 id="writers-heading" className="font-display text-3xl sm:text-[2.15rem] text-[var(--ink)]">
-                {writerCopy.heading}
-              </h2>
-              {isStaff && (
-                <button
-                  type="button"
-                  onClick={() => openAdmin('writers')}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 text-sm border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Settings2 className="w-4 h-4" />
-                  {writerCopy.manageButton}
-                </button>
-              )}
-            </div>
-            <div className="w-full h-px bg-[var(--gold)]/75 mb-8" aria-hidden="true" />
+            {/* Rokomari-Style "বাক্স ভর্তি বই ও বিশেষ অফার" Tier Carousel */}
+            {isDefaultView && publicBooks.length > 0 && (
+              <BookShelfCarousel
+                books={publicBooks}
+                combos={publicCombos}
+                writerNameById={writerNameById}
+                ratingByBookId={ratingByBookId}
+                onOpenBook={openBookDetail}
+                onAddBook={handleAddToCart}
+                onAddCombo={handleAddComboToCart}
+              />
+            )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
-              {publicWriters.map((writer) => {
-                const writerBooks = publicBooks.filter((b) => b.writerId === writer.id);
-                const metaLine = [writer.era, writer.birthPlace].filter(Boolean).join(' · ');
-                return (
-                  <article
-                    key={writer.id}
-                    className="bg-[var(--surface)] border border-[var(--line)] p-6 flex flex-col sm:flex-row gap-5 items-start transition-colors hover:border-[var(--gold)]/70"
+            {/* Rokomari-Style Multi-Column Category Leaderboard */}
+            {isDefaultView && toggles.showBooksSection && (
+              <CategoryLeaderboard
+                categories={categoryEntries}
+                allCategoryLabel={allCatLabel}
+                books={publicBooks}
+                writers={publicWriters}
+                ratingByBookId={ratingByBookId}
+                onOpenBook={openBookDetail}
+                onOpenWriter={openWriterProfile}
+                onSeeMoreCategory={handleSelectCategoryNav}
+              />
+            )}
+
+            {/* Combo Packages Section */}
+            {publicCombos.length > 0 && isDefaultView && (
+              <section id="combos" aria-labelledby="combos-heading" className="pt-12 sm:pt-14">
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+                  <h2
+                    id="combos-heading"
+                    className="font-display text-2xl sm:text-[1.95rem] text-[var(--ink)]"
                   >
+                    বিশেষ কম্বো প্যাকেজ
+                  </h2>
+                  {isStaff && (
                     <button
                       type="button"
-                      onClick={() => openWriterProfile(writer.id)}
-                      aria-label={`${writer.name} — ${writerCopy.viewProfileLabel}`}
-                      className="shrink-0 cursor-pointer border-0 bg-transparent p-0"
+                      onClick={() => openAdmin('combos')}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 text-xs border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] cursor-pointer"
                     >
-                      <WriterPortrait name={writer.name} photoUrl={writer.photoUrl} size="md" />
+                      <Settings2 className="w-3.5 h-3.5" />
+                      প্যাকেজ পরিচালনা
                     </button>
+                  )}
+                </div>
+                <div className="w-full h-px bg-[var(--gold)]/70 mb-6" aria-hidden="true" />
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {publicCombos.map((combo) => (
+                    <ComboCard
+                      key={combo.id}
+                      combo={combo}
+                      books={publicBooks}
+                      onAddCombo={handleAddComboToCart}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
 
-                    <div className="min-w-0 flex-1 flex flex-col h-full">
-                      <div className="mb-1">
-                        <button
-                          type="button"
-                          onClick={() => openWriterProfile(writer.id)}
-                          className="text-left font-display text-2xl text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors cursor-pointer leading-snug"
+            {/* Bestseller Shelf (when tagged books exist on default view) */}
+            {bestsellerBooks.length > 0 && isDefaultView && toggles.showBooksSection && (
+              <section aria-labelledby="bestseller-heading" className="pt-12 sm:pt-14">
+                <SectionHeading id="bestseller-heading" title="বেস্টসেলার বই" />
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                  {bestsellerBooks.slice(0, 4).map(renderBookCard)}
+                </div>
+              </section>
+            )}
+
+            {/* Pre-order Shelf */}
+            {preOrderBooks.length > 0 && isDefaultView && toggles.showBooksSection && (
+              <section aria-labelledby="preorder-heading" className="pt-12 sm:pt-14">
+                <SectionHeading id="preorder-heading" title="প্রি-অর্ডার চলছে" />
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                  {preOrderBooks.slice(0, 4).map(renderBookCard)}
+                </div>
+              </section>
+            )}
+
+            {/* Main Filterable Books Catalog */}
+            {toggles.showBooksSection && (
+              <section id="books" aria-labelledby="books-heading" className="pt-12 sm:pt-14">
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+                  <h2
+                    id="books-heading"
+                    className="font-display text-2xl sm:text-[1.95rem] text-[var(--ink)]"
+                  >
+                    {bookCopy.heading}
+                  </h2>
+
+                  <div className="flex items-center gap-3">
+                    <select
+                      aria-label="বই সাজান"
+                      value={sortOrder}
+                      onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+                      className="h-9 px-3 text-xs sm:text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none cursor-pointer"
+                    >
+                      <option value="default">সাধারণ ক্রম</option>
+                      <option value="price-asc">দাম: কম থেকে বেশি</option>
+                      <option value="price-desc">দাম: বেশি থেকে কম</option>
+                    </select>
+
+                    {isStaff && (
+                      <button
+                        type="button"
+                        onClick={() => openAdmin('books')}
+                        className="inline-flex items-center gap-1.5 h-9 px-3 text-xs sm:text-sm border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Settings2 className="w-4 h-4" />
+                        {bookCopy.manageButton}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Quick Category Row */}
+                <div
+                  className="flex flex-wrap items-center gap-2 mb-6 pb-4 border-b border-[var(--line)]"
+                  role="group"
+                  aria-label="বিভাগ অনুযায়ী ফিল্টার"
+                >
+                  {categoryEntries.map((cat) => {
+                    const active = effectiveCategory === cat.label;
+                    return (
+                      <button
+                        key={cat.label}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setActiveCategory(cat.label === allCatLabel ? '' : cat.label)}
+                        className={`px-3.5 py-2 text-xs sm:text-sm rounded-[2px] border transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-2 ${
+                          active
+                            ? 'bg-[var(--deep)] text-[#f1f5f2] border-[var(--deep)]'
+                            : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                        }`}
+                      >
+                        <span>{cat.label}</span>
+                        <span
+                          className={`text-[11px] tabular-nums ${
+                            active ? 'text-[var(--gold)]' : 'text-[var(--muted)]'
+                          }`}
                         >
+                          ({toBengaliDigits(cat.count)})
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    aria-pressed={wishlistFilterActive}
+                    onClick={() => setWishlistFilterActive((prev) => !prev)}
+                    className={`px-3.5 py-2 text-xs sm:text-sm rounded-[2px] border transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                      wishlistFilterActive
+                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <Heart
+                      className={`w-3.5 h-3.5 ${
+                        wishlistFilterActive ? 'fill-white' : 'text-[var(--accent)]'
+                      }`}
+                    />
+                    <span>পছন্দ</span>
+                    <span className="text-[11px] tabular-nums opacity-80">
+                      ({toBengaliDigits(wishlistIds.length)})
+                    </span>
+                  </button>
+
+                  {(search.trim() || wishlistFilterActive || effectiveCategory !== allCatLabel) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('');
+                        setWishlistFilterActive(false);
+                        setActiveCategory('');
+                        setSortOrder('default');
+                      }}
+                      className="text-xs text-[var(--gold-ink)] hover:underline px-2 cursor-pointer"
+                    >
+                      {bookCopy.resetFilterLabel}
+                    </button>
+                  )}
+                </div>
+
+                {search.trim() && (
+                  <p className="text-sm text-[var(--muted)] mb-5">
+                    “{search.trim()}” — {toBengaliDigits(filteredBooks.length)}টি বই পাওয়া গেছে
+                  </p>
+                )}
+
+                {loadingCatalog ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="animate-pulse py-3">
+                        <div className="aspect-[2/3] w-[82%] max-w-[11rem] mx-auto bg-[var(--line)]/50 rounded-[2px]" />
+                        <div className="h-4 w-3/4 bg-[var(--line)]/50 mt-4 mx-auto" />
+                        <div className="h-3 w-1/2 bg-[var(--line)]/40 mt-2 mx-auto" />
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredBooks.length === 0 ? (
+                  <div className="py-12 text-center border border-[var(--line)] bg-[var(--surface)]">
+                    <p className="text-[var(--muted)] mb-4">{bookCopy.emptyMessage}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('');
+                        setWishlistFilterActive(false);
+                        setActiveCategory('');
+                      }}
+                      className="px-4 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] hover:bg-[var(--gold)]/10 cursor-pointer"
+                    >
+                      {bookCopy.resetFilterLabel}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                    {filteredBooks.map(renderBookCard)}
+                  </div>
+                )}
+
+                {!hasLiveData && isStaff && !loadingCatalog && (
+                  <p className="mt-6 text-sm text-[var(--muted)]">
+                    দ্রষ্টব্য: বর্তমানে খসড়ার নমুনা তালিকা দেখানো হচ্ছে। স্থায়ীভাবে সংরক্ষণ ও সম্পাদনার জন্য{' '}
+                    <button
+                      type="button"
+                      onClick={() => openAdmin('books')}
+                      className="underline text-[var(--gold-ink)] cursor-pointer"
+                    >
+                      প্রকাশনী ব্যবস্থাপনা
+                    </button>{' '}
+                    খুলুন।
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* Circular Authors Showcase Strip */}
+            {toggles.showWritersSection && (
+              <section id="writers" aria-labelledby="writers-heading" className="pt-16 sm:pt-20">
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+                  <h2
+                    id="writers-heading"
+                    className="font-display text-2xl sm:text-[1.95rem] text-[var(--ink)]"
+                  >
+                    {writerCopy.heading}
+                  </h2>
+                  {isStaff && (
+                    <button
+                      type="button"
+                      onClick={() => openAdmin('writers')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Settings2 className="w-4 h-4" />
+                      {writerCopy.manageButton}
+                    </button>
+                  )}
+                </div>
+                <div className="w-full h-px bg-[var(--gold)]/70 mb-7" aria-hidden="true" />
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-5">
+                  {publicWriters.map((writer) => {
+                    const count = publicBooks.filter((b) => b.writerId === writer.id).length;
+                    return (
+                      <button
+                        key={writer.id}
+                        type="button"
+                        onClick={() => openWriterProfile(writer.id)}
+                        className="group bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] p-5 text-center transition-all hover:shadow-[0_10px_24px_-12px_rgba(15,59,48,0.2)] cursor-pointer flex flex-col items-center"
+                      >
+                        <AuthorCircle name={writer.name} photoUrl={writer.photoUrl} />
+                        <h3 className="font-display text-lg text-[var(--ink)] group-hover:text-[var(--gold-ink)] transition-colors mt-3.5 leading-snug">
                           {writer.name}
-                        </button>
-                        {writer.englishName && (
-                          <p className="text-xs tracking-wide text-[var(--muted)] mt-0.5">
-                            {writer.englishName}
+                        </h3>
+                        {(writer.role || writer.era) && (
+                          <p className="text-xs text-[var(--muted)] mt-1 line-clamp-1">
+                            {writer.role || writer.era}
                           </p>
                         )}
-                      </div>
-
-                      {metaLine && (
-                        <p className="text-xs text-[var(--muted)] tabular-nums mb-2.5">{metaLine}</p>
-                      )}
-
-                      <p className="text-[var(--ink)]/90 text-[0.96rem] leading-relaxed mb-3.5">
-                        {writer.bio}
-                      </p>
-
-                      <div className="mt-auto pt-3 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <div className="text-[var(--muted)] min-w-0 truncate">
-                          {writerBooks.length > 0 ? (
-                            <>
-                              <span>{writerCopy.booksPrefix} </span>
-                              {writerBooks.map((wb, idx) => (
-                                <span key={wb.id}>
-                                  {idx > 0 && ', '}
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedBook(wb)}
-                                    className="text-[var(--ink)] hover:text-[var(--gold-ink)] hover:underline cursor-pointer"
-                                  >
-                                    {wb.title}
-                                  </button>
-                                </span>
-                              ))}
-                            </>
-                          ) : (
-                            <span>{writerCopy.noBooksLabel}</span>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => openWriterProfile(writer.id)}
-                          className="inline-flex items-center gap-1 text-[var(--gold-ink)] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0 font-medium"
-                        >
-                          {writerCopy.viewProfileLabel}
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* About Section */}
-        {toggles.showAboutSection && (
-          <section id="about" aria-labelledby="about-heading" className="pt-20 sm:pt-24">
-            <SectionHeading id="about-heading" title={contactCopy.aboutHeading} />
-
-            <div
-              className={`bg-[var(--surface)] border border-[var(--line)] border-t-2 border-t-[var(--gold)] p-6 sm:p-9 grid grid-cols-1 gap-7 sm:gap-10 items-center ${
-                toggles.showLogoInAbout ? 'md:grid-cols-[15rem_1fr]' : 'md:grid-cols-1'
-              }`}
-            >
-              {toggles.showLogoInAbout && (
-                <div className="bg-white border border-[#e3e8e5] p-5 flex items-center justify-center max-w-[15rem] w-full mx-auto md:mx-0">
-                  <img
-                    src={brand.logoUrl}
-                    alt={`${brand.brandName} — ${brand.tagline}`}
-                    className="w-full aspect-square object-contain"
-                  />
+                        <p className="text-xs text-[var(--gold-ink)] mt-2 inline-flex items-center gap-1">
+                          {count > 0 ? `${toBengaliDigits(count)}টি বই` : writerCopy.viewProfileLabel}
+                          <ArrowRight className="w-3 h-3" />
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-              <div>
-                <p className="text-[1.05rem] leading-[1.9] text-[var(--ink)] whitespace-pre-line">
-                  {siteInfo.about}
-                </p>
+              </section>
+            )}
+
+            {/* Recently Viewed Shelf */}
+            {recentBooks.length > 0 && isDefaultView && toggles.showBooksSection && (
+              <section aria-labelledby="recent-heading" className="pt-14 sm:pt-16">
+                <SectionHeading id="recent-heading" title="সম্প্রতি দেখেছেন" />
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                  {recentBooks.map(renderBookCard)}
+                </div>
+              </section>
+            )}
+
+            {/* News & Events Section */}
+            {publicNewsEvents.length > 0 && isDefaultView && (
+              <div className="-mx-4 sm:-mx-6 pt-4">
+                <NewsEventsSection items={publicNewsEvents} />
               </div>
-            </div>
-          </section>
-        )}
+            )}
 
-        {/* Contact Section */}
-        {toggles.showContactSection && (
-          <section id="contact" aria-labelledby="contact-heading" className="pt-20 sm:pt-24">
-            <SectionHeading id="contact-heading" title={contactCopy.contactHeading} />
+            {/* About Section */}
+            {toggles.showAboutSection && (
+              <section id="about" aria-labelledby="about-heading" className="pt-16 sm:pt-20">
+                <SectionHeading id="about-heading" title={contactCopy.aboutHeading} />
 
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-8 items-start">
-              <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-8 gap-y-6 text-[0.98rem]">
-                <div className="pt-4 border-t border-[var(--line)]">
-                  <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.addressLabel}</dt>
-                  <dd className="text-[var(--ink)]">{siteInfo.address}</dd>
-                </div>
-
-                <div className="pt-4 border-t border-[var(--line)]">
-                  <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.emailLabel}</dt>
-                  <dd className="break-words">
-                    {siteInfo.email.includes('@') ? (
-                      <a
-                        href={`mailto:${siteInfo.email}`}
-                        className="text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors"
-                      >
-                        {siteInfo.email}
-                      </a>
-                    ) : (
-                      <span className="text-[var(--muted)]">{siteInfo.email}</span>
-                    )}
-                  </dd>
-                </div>
-
-                <div className="pt-4 border-t border-[var(--line)]">
-                  <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.phoneLabel}</dt>
-                  <dd className="tabular-nums">
-                    {/[0-9]/.test(siteInfo.phone) ? (
-                      <a
-                        href={`tel:${siteInfo.phone.replace(/[^\d+]/g, '')}`}
-                        className="text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors"
-                      >
-                        {siteInfo.phone}
-                      </a>
-                    ) : (
-                      <span className="text-[var(--ink)]">{siteInfo.phone}</span>
-                    )}
-                  </dd>
-                </div>
-
-                {siteInfo.founder?.trim() && (
-                  <div className="pt-4 border-t border-[var(--line)] sm:col-span-2 md:col-span-2">
-                    <dt className="text-xs text-[var(--muted)] mb-1">
-                      প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক
-                    </dt>
-                    <dd className="text-[var(--ink)] font-medium">{siteInfo.founder}</dd>
+                <div
+                  className={`bg-[var(--surface)] border border-[var(--line)] border-t-2 border-t-[var(--gold)] p-6 sm:p-8 grid grid-cols-1 gap-7 sm:gap-10 items-center ${
+                    toggles.showLogoInAbout ? 'md:grid-cols-[14rem_1fr]' : 'md:grid-cols-1'
+                  }`}
+                >
+                  {toggles.showLogoInAbout && (
+                    <div className="bg-white border border-[#e3e8e5] p-5 flex items-center justify-center max-w-[14rem] w-full mx-auto md:mx-0">
+                      <img
+                        src={brand.logoUrl}
+                        alt={`${brand.brandName} — ${brand.tagline}`}
+                        className="w-full aspect-square object-contain"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-4">
+                    <p className="text-[1.03rem] leading-[1.85] text-[var(--ink)] whitespace-pre-line">
+                      {siteInfo.about}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setManuscriptOpen(true)}
+                      className="inline-flex items-center gap-2 px-5 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)] hover:text-[#14231e] rounded-[2px] transition-colors cursor-pointer"
+                    >
+                      <Feather className="w-4 h-4" />
+                      আপনার পাণ্ডুলিপি জমা দিন
+                    </button>
                   </div>
-                )}
-
-                {siteInfo.facebookName?.trim() && (
-                  <div className="pt-4 border-t border-[var(--line)]">
-                    <dt className="text-xs text-[var(--muted)] mb-1">ফেইসবুক</dt>
-                    <dd className="text-[var(--ink)]">
-                      {siteInfo.facebookUrl?.trim() ? (
-                        <a
-                          href={siteInfo.facebookUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 hover:text-[var(--gold-ink)] transition-colors"
-                        >
-                          {siteInfo.facebookName}
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      ) : (
-                        <span>{siteInfo.facebookName}</span>
-                      )}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-
-              {toggles.showBlogButton && siteInfo.blogUrl && (
-                <div className="pt-4 border-t border-[var(--line)] lg:border-t-0 lg:pt-4">
-                  <a
-                    href={siteInfo.blogUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm border border-[var(--gold)] text-[var(--ink)] hover:bg-[var(--gold)] hover:text-[#14231e] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {contactCopy.blogButtonLabel}
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
                 </div>
-              )}
-            </div>
-          </section>
-        )}
-      </main>
+              </section>
+            )}
+
+            {/* Contact Section */}
+            {toggles.showContactSection && (
+              <section id="contact" aria-labelledby="contact-heading" className="pt-16 sm:pt-20">
+                <SectionHeading id="contact-heading" title={contactCopy.contactHeading} />
+
+                <div className="bg-[var(--surface)] border border-[var(--line)] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-8 items-start">
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-8 gap-y-6 text-[0.96rem]">
+                    <div className="pt-3 border-t border-[var(--line)]">
+                      <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.addressLabel}</dt>
+                      <dd className="text-[var(--ink)]">{siteInfo.address}</dd>
+                    </div>
+
+                    <div className="pt-3 border-t border-[var(--line)]">
+                      <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.emailLabel}</dt>
+                      <dd className="break-words">
+                        {siteInfo.email.includes('@') ? (
+                          <a
+                            href={`mailto:${siteInfo.email}`}
+                            className="text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors"
+                          >
+                            {siteInfo.email}
+                          </a>
+                        ) : (
+                          <span className="text-[var(--muted)]">{siteInfo.email}</span>
+                        )}
+                      </dd>
+                    </div>
+
+                    <div className="pt-3 border-t border-[var(--line)]">
+                      <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.phoneLabel}</dt>
+                      <dd className="tabular-nums">
+                        {/[0-9]/.test(siteInfo.phone) ? (
+                          <a
+                            href={`tel:${phoneDigits}`}
+                            className="text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors"
+                          >
+                            {siteInfo.phone}
+                          </a>
+                        ) : (
+                          <span className="text-[var(--ink)]">{siteInfo.phone}</span>
+                        )}
+                      </dd>
+                    </div>
+
+                    {siteInfo.founder?.trim() && (
+                      <div className="pt-3 border-t border-[var(--line)] sm:col-span-2 md:col-span-2">
+                        <dt className="text-xs text-[var(--muted)] mb-1">
+                          প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক
+                        </dt>
+                        <dd className="text-[var(--ink)] font-medium">{siteInfo.founder}</dd>
+                      </div>
+                    )}
+
+                    {siteInfo.facebookName?.trim() && (
+                      <div className="pt-3 border-t border-[var(--line)]">
+                        <dt className="text-xs text-[var(--muted)] mb-1">ফেইসবুক</dt>
+                        <dd className="text-[var(--ink)]">
+                          {siteInfo.facebookUrl?.trim() ? (
+                            <a
+                              href={siteInfo.facebookUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 hover:text-[var(--gold-ink)] transition-colors"
+                            >
+                              {siteInfo.facebookName}
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          ) : (
+                            <span>{siteInfo.facebookName}</span>
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  {toggles.showBlogButton && siteInfo.blogUrl && (
+                    <div className="pt-3 border-t border-[var(--line)] lg:border-t-0">
+                      <a
+                        href={siteInfo.blogUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm border border-[var(--gold)] text-[var(--ink)] hover:bg-[var(--gold)] hover:text-[#14231e] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
+                      >
+                        {contactCopy.blogButtonLabel}
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+            {/* Publication House Heritage & Ledger Strip */}
+            <PublicationHeritageStrip
+              brandName={brand.brandName}
+              siteInfo={siteInfo}
+              bookCount={publicBooks.length}
+              writerCount={publicWriters.length}
+              categoryCount={Math.max(0, categoryEntries.length - 1)}
+              onOpenManuscript={() => setManuscriptOpen(true)}
+              onExploreWriters={() => navigateHomeSection('writers')}
+            />
+          </div>
+        </main>
       )}
 
-      {/* Footer */}
-      <footer className="mt-8 bg-[var(--deep)] text-[#c5d6ce]">
-        <div className="max-w-[68rem] mx-auto px-5 sm:px-6 py-8 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            {toggles.showLogoInFooter && (
-              <span className="w-10 h-10 rounded-full bg-white p-1 border border-[var(--gold)]/60 shrink-0 flex items-center justify-center overflow-hidden">
-                <img
-                  src={brand.logoUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-full h-full object-contain"
-                />
-              </span>
-            )}
-            <div>
-              <div className="font-display text-lg text-[var(--gold)] leading-tight">
-                {brand.brandName}
-              </div>
-              <p className="text-xs text-[#c5d6ce]/85 mt-0.5">
-                {brand.copyrightText || brand.tagline}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-5 text-sm">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => openAdmin('cms-brand')}
-                className="hover:text-[var(--gold)] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {ui.footerEditLabel}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="inline-flex items-center gap-1.5 hover:text-[var(--gold)] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              {darkMode ? ui.lightModeLabel : ui.darkModeLabel}
-            </button>
-          </div>
-        </div>
-      </footer>
+      {/* Rich Multi-Column Footer + Floating Quick Contact */}
+      <StoreFooter
+        siteContent={siteContent}
+        siteInfo={siteInfo}
+        categories={categoryEntries.map((c) => c.label)}
+        darkMode={darkMode}
+        isAdmin={isAdmin}
+        onToggleTheme={toggleTheme}
+        onOpenAdmin={() => openAdmin('cms-brand')}
+        onSelectCategory={handleSelectCategoryNav}
+        onNavigateSection={navigateHomeSection}
+        onOpenManuscript={() => setManuscriptOpen(true)}
+      />
 
-      {/* Modals */}
+      {/* Brief Add-to-Bag Toast */}
+      {cartToast && (
+        <div
+          role="status"
+          className="fixed bottom-20 right-4 md:bottom-5 md:right-5 z-50 bg-[var(--deep)] text-[#f1f5f2] border border-[var(--gold)] px-4 py-3 shadow-xl rounded-[2px] flex items-center gap-4 text-sm modal-panel"
+        >
+          <span>{cartToast}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setCartToast(null);
+              setCartOpen(true);
+            }}
+            className="text-[var(--gold)] font-medium hover:underline cursor-pointer whitespace-nowrap"
+          >
+            ব্যাগ দেখুন
+          </button>
+        </div>
+      )}
+
+      {/* Sticky Mobile App-Style Bottom Navigation Bar */}
+      <MobileBottomNav
+        cartCount={cartCount}
+        wishlistCount={wishlistIds.length}
+        activeWishlist={wishlistFilterActive}
+        onHome={() => {
+          setWishlistFilterActive(false);
+          if (selectedWriter) {
+            closeWriterProfile(false);
+          } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
+        onBooks={() => {
+          setWishlistFilterActive(false);
+          navigateHomeSection('books');
+        }}
+        onWriters={() => navigateHomeSection('writers')}
+        onWishlist={() => {
+          setWishlistFilterActive(true);
+          navigateHomeSection('books');
+        }}
+        onCart={() => setCartOpen(true)}
+      />
+
+      {/* Modals & Drawers */}
+      <CartDrawer
+        open={cartOpen}
+        items={cartItems}
+        books={publicBooks}
+        combos={publicCombos}
+        writerNameById={writerNameById}
+        siteInfo={siteInfo}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={handleUpdateCartQty}
+        onRemoveItem={handleRemoveCartItem}
+        onClearCart={handleClearCart}
+      />
+
       <BookDetailModal
         book={selectedBook}
         writer={selectedBook ? writerById.get(selectedBook.writerId) ?? null : null}
+        allBooks={publicBooks}
         content={siteContent}
+        reviews={reviews}
         isSaved={selectedBook ? savedBookIds.has(selectedBook.id) : false}
+        isWishlisted={selectedBook ? wishlistSet.has(selectedBook.id) : false}
         isAdmin={isStaff}
         isSignedIn={Boolean(user)}
         bookmarkBusy={bookmarkBusy}
-        onClose={() => setSelectedBook(null)}
+        onClose={closeBookDetail}
         onToggleBookmark={handleToggleBookmark}
+        onToggleWishlist={toggleWishlist}
         onEditBook={openBookEdit}
         onViewWriter={openWriterProfile}
+        onSelectBook={openBookDetail}
+        onAddToCart={handleAddToCart}
+        onOpenLookInside={(book) => setLookInsideBook(book)}
       />
+
+      <LookInsideModal
+        book={lookInsideBook}
+        writerName={lookInsideBook ? writerNameById.get(lookInsideBook.writerId) ?? 'অজ্ঞাত লেখক' : ''}
+        onClose={() => setLookInsideBook(null)}
+        onAddToCart={handleAddToCart}
+      />
+
+      <ManuscriptModal open={manuscriptOpen} onClose={() => setManuscriptOpen(false)} />
 
       <AccountModal
         open={accountOpen}
@@ -943,7 +1892,7 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onSelectBookmark={(bookId) => {
           const found = books.find((b) => b.id === bookId);
-          if (found) setSelectedBook(found);
+          if (found) openBookDetail(found);
         }}
         onRemoveBookmark={handleRemoveBookmark}
       />

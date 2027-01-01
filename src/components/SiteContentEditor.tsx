@@ -7,6 +7,7 @@ import {
   type SiteContentToggles,
 } from '../types';
 import { DEFAULT_LOGO_URL, DEFAULT_SITE_CONTENT } from '../lib/defaultSiteContent';
+import { ImagePickerField } from './ImagePickerField';
 
 export type CmsSectionTab =
   | 'cms-brand'
@@ -175,40 +176,25 @@ export function SiteContentEditor({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 items-end">
-              <div>
-                <label htmlFor="cms-logo-url" className={labelClass}>
-                  লোগোর লিঙ্ক (/assets/... অথবা https://...)
-                </label>
-                <input
-                  id="cms-logo-url"
-                  maxLength={LIMITS.cmsLogoUrl}
-                  value={draft.brand.logoUrl}
-                  onChange={(e) => updateBrand({ logoUrl: e.target.value })}
-                  className={inputClass}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => updateBrand({ logoUrl: DEFAULT_LOGO_URL })}
-                className="px-3.5 py-2 text-xs border border-[var(--line)] hover:border-[var(--gold)] text-[var(--ink)] rounded-[2px] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                অফিসিয়াল লোগো বসান
-              </button>
-            </div>
-
-            <div className="flex items-center gap-4 pt-2">
-              <div className="w-16 h-16 bg-white border border-[var(--line)] p-1.5 flex items-center justify-center shrink-0">
-                <img
-                  src={draft.brand.logoUrl || DEFAULT_LOGO_URL}
-                  alt="লোগো প্রিভিউ"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <p className="text-xs text-[var(--muted)]">
-                এখানে যে লোগো থাকবে তা হেডার, “আমাদের কথা”, ফুটার ও লগইন ডায়ালগে ব্যবহৃত হবে।
-              </p>
-            </div>
+            <ImagePickerField
+              id="cms-logo-url"
+              label="প্রকাশনীর লোগো"
+              value={draft.brand.logoUrl}
+              onChange={(nextUrl) => updateBrand({ logoUrl: nextUrl || DEFAULT_LOGO_URL })}
+              preset="logo"
+              maxLength={LIMITS.cmsLogoUrl}
+              allowAssetPaths
+              helperText="হেডার, “আমাদের কথা”, ফুটার ও লগইন ডায়ালগে এই লোগোটি দেখাবে।"
+              extraAction={
+                <button
+                  type="button"
+                  onClick={() => updateBrand({ logoUrl: DEFAULT_LOGO_URL })}
+                  className="px-2.5 py-1.5 text-xs border border-[var(--line)] hover:border-[var(--gold)] text-[var(--ink)] rounded-[2px] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  অফিসিয়াল লোগো বসান
+                </button>
+              }
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div>

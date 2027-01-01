@@ -80,6 +80,24 @@ service cloud.firestore {
       return val is string && val.size() <= 300 && val.matches('^(https://.*|http://.*|/assets/.*|)$');
     }
 
+    function isValidImageOrUrl(val) {
+      return val is string && (
+        (val.size() <= 300 && val.matches('^(https://.*|http://.*|)$'))
+        || (val.size() <= 140000 && val.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isValidAssetOrImage(val) {
+      return val is string && (
+        isValidAssetOrUrl(val)
+        || (val.size() <= 140000 && val.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isValidNavOrUrl(val) {
+      return val is string && val.size() <= 300 && val.matches('^(https://.*|http://.*|#.*|/.*|)$');
+    }
+
     function validStr(val, maxLen) {
       return val is string && val.size() <= maxLen;
     }
@@ -94,7 +112,7 @@ service cloud.firestore {
         && m.keys().hasOnly(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton'])
         && validStr(m.brandName, 100)
         && validStr(m.tagline, 160)
-        && isValidAssetOrUrl(m.logoUrl)
+        && isValidAssetOrImage(m.logoUrl)
         && validStr(m.pageTitle, 120)
         && validStr(m.copyrightText, 200)
         && validStr(m.navBooks, 40)
@@ -272,7 +290,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && (!('englishName' in data) || (data.englishName is string && data.englishName.size() <= 120))
         && (!('role' in data) || (data.role is string && data.role.size() <= 120))
-        && (!('photoUrl' in data) || isValidUrlOrEmpty(data.photoUrl))
+        && (!('photoUrl' in data) || isValidImageOrUrl(data.photoUrl))
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 80))
         && (!('birthPlace' in data) || (data.birthPlace is string && data.birthPlace.size() <= 140))
         && (!('deathDate' in data) || (data.deathDate is string && data.deathDate.size() <= 80))
@@ -289,7 +307,7 @@ service cloud.firestore {
 
     function isValidBook(data) {
       return data.keys().hasAll(['title', 'writerId', 'type', 'color', 'about', 'note', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.writerId is string && data.writerId.size() >= 1 && data.writerId.size() <= 128 && data.writerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.type is string && data.type.size() >= 1 && data.type.size() <= 50
@@ -300,10 +318,74 @@ service cloud.firestore {
         && (!('pages' in data) || (data.pages is string && data.pages.size() <= 20))
         && (!('isbn' in data) || (data.isbn is string && data.isbn.size() <= 40))
         && (!('readUrl' in data) || isValidUrlOrEmpty(data.readUrl))
+        && (!('price' in data) || (data.price is string && data.price.size() <= 30))
+        && (!('originalPrice' in data) || (data.originalPrice is string && data.originalPrice.size() <= 30))
+        && (!('inStock' in data) || data.inStock is bool)
+        && (!('coverUrl' in data) || isValidImageOrUrl(data.coverUrl))
+        && (!('sampleExcerpt' in data) || (data.sampleExcerpt is string && data.sampleExcerpt.size() <= 4000))
+        && (!('binding' in data) || (data.binding is string && data.binding.size() <= 60))
+        && (!('edition' in data) || (data.edition is string && data.edition.size() <= 60))
+        && (!('paperQuality' in data) || (data.paperQuality is string && data.paperQuality.size() <= 80))
+        && (!('isNewRelease' in data) || data.isNewRelease is bool)
+        && (!('isBestseller' in data) || data.isBestseller is bool)
+        && (!('isPreOrder' in data) || data.isPreOrder is bool)
         && data.isPublic is bool
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidCombo(data) {
+      return data.keys().hasAll(['title', 'bookIds', 'price', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'bookIds', 'price', 'originalPrice', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.bookIds is list && data.bookIds.size() <= 10
+        && data.price is string && data.price.size() >= 1 && data.price.size() <= 30
+        && (!('originalPrice' in data) || (data.originalPrice is string && data.originalPrice.size() <= 30))
+        && data.isPublic is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['bookId', 'bookTitle', 'reviewerName', 'rating', 'comment', 'approved', 'createdAt'])
+        && data.keys().hasOnly(['bookId', 'bookTitle', 'reviewerName', 'rating', 'comment', 'approved', 'createdAt'])
+        && isValidId(data.bookId)
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160
+        && data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 100
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1200
+        && data.approved is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookRequest(data) {
+      return data.keys().hasAll(['bookId', 'bookTitle', 'requestType', 'readerName', 'phone', 'status', 'createdAt'])
+        && data.keys().hasOnly(['bookId', 'bookTitle', 'requestType', 'readerName', 'phone', 'note', 'status', 'createdAt'])
+        && isValidId(data.bookId)
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160
+        && data.requestType in ['restock', 'preorder']
+        && data.readerName is string && data.readerName.size() >= 1 && data.readerName.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.status in ['new', 'contacted', 'done']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidManuscript(data) {
+      return data.keys().hasAll(['authorName', 'phone', 'bookTitle', 'category', 'synopsis', 'status', 'createdAt'])
+        && data.keys().hasOnly(['authorName', 'phone', 'email', 'bookTitle', 'category', 'synopsis', 'sampleUrl', 'status', 'createdAt'])
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
+        && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 2000
+        && (!('sampleUrl' in data) || isValidUrlOrEmpty(data.sampleUrl))
+        && data.status in ['new', 'reviewing', 'accepted', 'archived']
+        && data.createdAt is timestamp;
     }
 
     function isValidSiteInfo(data) {
@@ -318,6 +400,65 @@ service cloud.firestore {
         && (!('facebookName' in data) || (data.facebookName is string && data.facebookName.size() <= 100))
         && (!('facebookUrl' in data) || isValidUrlOrEmpty(data.facebookUrl))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStorefront(data) {
+      return data.keys().hasAll(['announcementEnabled', 'announcementText', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['announcementEnabled', 'announcementText', 'announcementLink', 'updatedBy', 'updatedAt'])
+        && data.announcementEnabled is bool
+        && validStr(data.announcementText, 220)
+        && (!('announcementLink' in data) || isValidNavOrUrl(data.announcementLink))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'items', 'subtotal', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'note', 'items', 'subtotal', 'total', 'status', 'createdAt'])
+        && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 400
+        && data.deliveryZone in ['dhaka', 'outside', 'pickup']
+        && data.deliveryCharge is int && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000
+        && data.paymentMethod in ['cod', 'bkash']
+        && (!('bkashTrxId' in data) || (data.bkashTrxId is string && data.bkashTrxId.size() <= 40))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25 && data.items[0] is map
+        && data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 1000000
+        && data.total is int && data.total >= 0 && data.total <= 1005000
+        && data.status in ['new', 'confirmed', 'shipped', 'done', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNewsEvent(data) {
+      return data.keys().hasAll(['title', 'category', 'dateText', 'summary', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'dateText', 'location', 'summary', 'imageUrl', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category in ['bookfair', 'launch', 'news', 'event']
+        && data.dateText is string && data.dateText.size() >= 1 && data.dateText.size() <= 80
+        && (!('location' in data) || (data.location is string && data.location.size() <= 160))
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1200
+        && (!('imageUrl' in data) || isValidImageOrUrl(data.imageUrl))
+        && data.isPublic is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHeroBanner(data) {
+      return data.keys().hasAll(['title', 'imageUrl', 'sortOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'ctaLabel', 'ctaLink', 'imageUrl', 'sortOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 260))
+        && (!('ctaLabel' in data) || (data.ctaLabel is string && data.ctaLabel.size() <= 60))
+        && (!('ctaLink' in data) || isValidNavOrUrl(data.ctaLink))
+        && isValidImageOrUrl(data.imageUrl) && data.imageUrl.size() >= 1
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.isPublic is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -410,16 +551,16 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'isPublic', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'updatedAt'])
         && isStaff()
         && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
 
       allow delete: if isVerified() && isValidId(bookId) && isAdmin();
     }
 
-    // ---- Public Site Info ('main' for About/Contact, 'content' for full-site CMS copy & toggles) ----
+    // ---- Public Site Info ('main', 'content', and 'storefront' announcement bar) ----
     match /siteInfo/{infoId} {
-      allow get: if isValidId(infoId) && infoId in ['main', 'content'];
+      allow get: if isValidId(infoId) && infoId in ['main', 'content', 'storefront'];
       allow list: if false;
 
       allow create: if isVerified()
@@ -427,6 +568,7 @@ service cloud.firestore {
         && (
           (infoId == 'main' && isValidSiteInfo(incoming()))
           || (infoId == 'content' && isValidSiteContent(incoming()))
+          || (infoId == 'storefront' && isValidStorefront(incoming()))
         )
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
@@ -446,6 +588,11 @@ service cloud.firestore {
             infoId == 'content'
             && isValidSiteContent(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly(['brand', 'hero', 'books', 'writers', 'contact', 'ui', 'toggles', 'updatedBy', 'updatedAt'])
+          )
+          || (
+            infoId == 'storefront'
+            && isValidStorefront(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['announcementEnabled', 'announcementText', 'announcementLink', 'updatedBy', 'updatedAt'])
           )
         )
         && isAdmin();
@@ -512,6 +659,166 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isValidId(adminUid) && isBootstrappedAdmin();
+    }
+
+    // ---- Combo Packages (Public read, Staff create/update, Admin delete) ----
+    match /combos/{comboId} {
+      allow get: if isValidId(comboId) && (resource.data.isPublic == true || isStaff());
+      allow list: if resource.data.isPublic == true || isStaff();
+
+      allow create: if isVerified()
+        && isValidId(comboId)
+        && isValidCombo(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isStaff();
+
+      allow update: if isVerified()
+        && isValidId(comboId)
+        && isValidCombo(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'bookIds', 'price', 'originalPrice', 'isPublic', 'updatedAt'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(comboId) && isAdmin();
+    }
+
+    // ---- Reader Reviews (Public approved read, Public unapproved create, Staff moderate) ----
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (resource.data.approved == true || isStaff());
+      allow list: if resource.data.approved == true || isStaff();
+
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().approved == false
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/books/$(incoming().bookId));
+
+      allow update: if isVerified()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().bookId == existing().bookId
+        && incoming().bookTitle == existing().bookTitle
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['approved'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(reviewId) && isStaff();
+    }
+
+    // ---- Restock & Pre-Order Requests (Public create locked to 'new', Staff read/update/delete) ----
+    match /bookRequests/{requestId} {
+      allow get: if isVerified() && isValidId(requestId) && isStaff();
+      allow list: if isVerified() && isStaff();
+
+      allow create: if isValidId(requestId)
+        && isValidBookRequest(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(requestId)
+        && isValidBookRequest(incoming())
+        && incoming().bookId == existing().bookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(requestId) && isStaff();
+    }
+
+    // ---- Manuscript Submissions (Public create locked to 'new', Staff read/update/delete) ----
+    match /manuscripts/{manuscriptId} {
+      allow get: if isVerified() && isValidId(manuscriptId) && isStaff();
+      allow list: if isVerified() && isStaff();
+
+      allow create: if isValidId(manuscriptId)
+        && isValidManuscript(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(manuscriptId)
+        && isValidManuscript(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(manuscriptId) && isStaff();
+    }
+
+    // ---- Customer Orders (Public create locked to 'new', Staff read/update status/delete) ----
+    match /orders/{orderId} {
+      allow get: if isVerified() && isValidId(orderId) && isStaff();
+      allow list: if isVerified() && isStaff();
+
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().orderCode == existing().orderCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(orderId) && isStaff();
+    }
+
+    // ---- News & Events (Public read, Staff create/update, Admin delete) ----
+    match /newsEvents/{eventId} {
+      allow get: if isValidId(eventId) && (resource.data.isPublic == true || isStaff());
+      allow list: if resource.data.isPublic == true || isStaff();
+
+      allow create: if isVerified()
+        && isValidId(eventId)
+        && isValidNewsEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isStaff();
+
+      allow update: if isVerified()
+        && isValidId(eventId)
+        && isValidNewsEvent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'dateText', 'location', 'summary', 'imageUrl', 'isPublic', 'updatedAt'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(eventId) && isAdmin();
+    }
+
+    // ---- Custom Hero Banners (Public read, Staff create/update, Admin delete) ----
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (resource.data.isPublic == true || isStaff());
+      allow list: if resource.data.isPublic == true || isStaff();
+
+      allow create: if isVerified()
+        && isValidId(bannerId)
+        && isValidHeroBanner(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isStaff();
+
+      allow update: if isVerified()
+        && isValidId(bannerId)
+        && isValidHeroBanner(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'ctaLabel', 'ctaLink', 'imageUrl', 'sortOrder', 'isPublic', 'updatedAt'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(bannerId) && isAdmin();
     }
   }
 }

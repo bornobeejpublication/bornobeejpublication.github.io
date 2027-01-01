@@ -5,13 +5,18 @@ export const EMAIL_PATTERN = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 export const URL_PATTERN = /^(https:\/\/.*|http:\/\/.*|)$/;
 export const ASSET_OR_URL_PATTERN = /^(https:\/\/.*|http:\/\/.*|\/assets\/.*|)$/;
+export const MAX_IMAGE_DATA_URL_LENGTH = 140000;
+export const URL_OR_IMAGE_PATTERN =
+  /^(https:\/\/.*|http:\/\/.*|data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+|)$/;
+export const ASSET_OR_IMAGE_PATTERN =
+  /^(https:\/\/.*|http:\/\/.*|\/assets\/.*|data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+|)$/;
 
 /** Volumetric limits synced verbatim with firebase-blueprint.json & firestore.rules */
 export const LIMITS = {
   writerName: 120,
   writerEnglishName: 120,
   writerRole: 120,
-  writerPhotoUrl: 300,
+  writerPhotoUrl: MAX_IMAGE_DATA_URL_LENGTH,
   writerBirthDate: 80,
   writerBirthPlace: 140,
   writerDeathDate: 80,
@@ -27,6 +32,34 @@ export const LIMITS = {
   bookYear: 30,
   bookPages: 20,
   bookIsbn: 40,
+  bookPrice: 30,
+  bookOriginalPrice: 30,
+  bookCoverUrl: MAX_IMAGE_DATA_URL_LENGTH,
+  bookSampleExcerpt: 4000,
+  bookBinding: 60,
+  bookEdition: 60,
+  bookPaperQuality: 80,
+  orderCode: 32,
+  orderAddress: 400,
+  orderBkashTrx: 40,
+  newsTitle: 160,
+  newsDateText: 80,
+  newsLocation: 160,
+  newsSummary: 1200,
+  bannerTitle: 140,
+  bannerSubtitle: 260,
+  bannerCtaLabel: 60,
+  announcementText: 220,
+  comboTitle: 160,
+  comboDesc: 1000,
+  reviewName: 100,
+  reviewComment: 1200,
+  requestName: 100,
+  requestPhone: 40,
+  requestNote: 500,
+  manuscriptAuthor: 120,
+  manuscriptTitle: 160,
+  manuscriptSynopsis: 2000,
   readUrl: 300,
   siteAbout: 3000,
   siteEmail: 120,
@@ -40,7 +73,7 @@ export const LIMITS = {
   accessDisplayName: 100,
   cmsBrandName: 100,
   cmsTagline: 160,
-  cmsLogoUrl: 300,
+  cmsLogoUrl: MAX_IMAGE_DATA_URL_LENGTH,
   cmsPageTitle: 120,
   cmsCopyright: 200,
   cmsNavLabel: 40,
@@ -108,11 +141,146 @@ export interface Book {
   pages?: string;
   isbn?: string;
   readUrl?: string;
+  price?: string;
+  originalPrice?: string;
+  inStock?: boolean;
+  coverUrl?: string;
+  sampleExcerpt?: string;
+  binding?: string;
+  edition?: string;
+  paperQuality?: string;
+  isNewRelease?: boolean;
+  isBestseller?: boolean;
+  isPreOrder?: boolean;
   isPublic: boolean;
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   isPreview?: boolean;
+}
+
+export interface Combo {
+  id: string;
+  title: string;
+  description?: string;
+  bookIds: string[];
+  price: string;
+  originalPrice?: string;
+  isPublic: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  isPreview?: boolean;
+}
+
+export interface Review {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  approved: boolean;
+  createdAt?: unknown;
+}
+
+export type BookRequestType = 'restock' | 'preorder';
+export type BookRequestStatus = 'new' | 'contacted' | 'done';
+
+export interface BookRequest {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  requestType: BookRequestType;
+  readerName: string;
+  phone: string;
+  note?: string;
+  status: BookRequestStatus;
+  createdAt?: unknown;
+}
+
+export type DeliveryZone = 'dhaka' | 'outside' | 'pickup';
+export type PaymentMethod = 'cod' | 'bkash';
+export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
+
+export interface OrderItem {
+  kind: 'book' | 'combo';
+  id: string;
+  title: string;
+  qty: number;
+  unitPrice: number;
+}
+
+export interface Order {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  phone: string;
+  address: string;
+  deliveryZone: DeliveryZone;
+  deliveryCharge: number;
+  paymentMethod: PaymentMethod;
+  bkashTrxId?: string;
+  note?: string;
+  items: OrderItem[];
+  subtotal: number;
+  total: number;
+  status: OrderStatus;
+  createdAt?: unknown;
+}
+
+export type NewsCategory = 'bookfair' | 'launch' | 'news' | 'event';
+
+export interface NewsEvent {
+  id: string;
+  title: string;
+  category: NewsCategory;
+  dateText: string;
+  location?: string;
+  summary: string;
+  imageUrl?: string;
+  isPublic: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  isPreview?: boolean;
+}
+
+export interface HeroBanner {
+  id: string;
+  title: string;
+  subtitle?: string;
+  ctaLabel?: string;
+  ctaLink?: string;
+  imageUrl: string;
+  sortOrder: number;
+  isPublic: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StorefrontConfig {
+  announcementEnabled: boolean;
+  announcementText: string;
+  announcementLink?: string;
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+export type ManuscriptStatus = 'new' | 'reviewing' | 'accepted' | 'archived';
+
+export interface Manuscript {
+  id: string;
+  authorName: string;
+  phone: string;
+  email?: string;
+  bookTitle: string;
+  category: string;
+  synopsis: string;
+  sampleUrl?: string;
+  status: ManuscriptStatus;
+  createdAt?: unknown;
 }
 
 export interface SiteInfo {

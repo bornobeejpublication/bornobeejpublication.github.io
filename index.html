@@ -26,12 +26,21 @@
       rel="stylesheet"
     />
     <script>
-      try {
-        var t = localStorage.getItem('bornobeej-theme');
-        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.classList.add('dark');
-        }
-      } catch (e) {}
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var p = params.get('p');
+          if (p && p.startsWith('/') && !p.startsWith('//')) {
+            window.history.replaceState(null, '', p + window.location.hash);
+          }
+        } catch (e) {}
+        try {
+          var t = localStorage.getItem('bornobeej-theme');
+          if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
     </script>
   </head>
   <body>

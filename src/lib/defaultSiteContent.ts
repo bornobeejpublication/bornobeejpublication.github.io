@@ -1,4 +1,4 @@
-import { ASSET_OR_URL_PATTERN, HEX_COLOR_PATTERN, type SiteContent } from '../types';
+import { ASSET_OR_IMAGE_PATTERN, HEX_COLOR_PATTERN, type SiteContent } from '../types';
 
 export const DEFAULT_LOGO_URL = '/assets/aistudio/logo_remob_bag_lications_752ba82e.png';
 
@@ -156,7 +156,7 @@ export function mergeSiteContent(partial?: Partial<SiteContent> | null): SiteCon
   }
 
   const brand = mergeStrings(DEFAULT_SITE_CONTENT.brand, partial.brand);
-  if (!ASSET_OR_URL_PATTERN.test(brand.logoUrl)) {
+  if (!ASSET_OR_IMAGE_PATTERN.test(brand.logoUrl)) {
     brand.logoUrl = DEFAULT_LOGO_URL;
   }
 

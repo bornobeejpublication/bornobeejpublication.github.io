@@ -16,22 +16,40 @@ import {
   AccessRole,
   AccessRoleType,
   ADMIN_EMAIL,
-  ASSET_OR_URL_PATTERN,
+  ASSET_OR_IMAGE_PATTERN,
   Book,
   Bookmark,
+  BookRequest,
+  BookRequestStatus,
+  BookRequestType,
+  Combo,
+  DeliveryZone,
   EMAIL_PATTERN,
+  HeroBanner,
   HEX_COLOR_PATTERN,
   ID_PATTERN,
   LIMITS,
+  MAX_IMAGE_DATA_URL_LENGTH,
+  Manuscript,
+  ManuscriptStatus,
+  NewsCategory,
+  NewsEvent,
   OperationType,
+  Order,
+  OrderItem,
+  OrderStatus,
+  PaymentMethod,
+  Review,
   SiteContent,
   SiteInfo,
+  StorefrontConfig,
   URL_PATTERN,
   Writer,
 } from '../types';
 import { DEFAULT_LOGO_URL, DEFAULT_SITE_CONTENT, mergeSiteContent } from './defaultSiteContent';
+import { slugifyAscii } from './writerUrl';
 import { auth, db, handleFirestoreError } from './firebase';
-import { STARTER_BOOKS, STARTER_SITE_INFO, STARTER_WRITERS } from './seedData';
+import { STARTER_BOOKS, STARTER_COMBOS, STARTER_SITE_INFO, STARTER_WRITERS } from './seedData';
 
 export function makeSafeId(prefix: string): string {
   const rand =
@@ -53,6 +71,51 @@ export function validateUrl(url: string): string {
     throw new Error('লিঙ্কটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।');
   }
   return trimmed;
+}
+
+export function validateImageUrl(url: string): string {
+  const trimmed = clamp(url, MAX_IMAGE_DATA_URL_LENGTH);
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:image/')) {
+    if (!/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+      throw new Error('অনুগ্রহ করে JPG, PNG বা WebP ছবি নির্বাচন করুন।');
+    }
+    return trimmed;
+  }
+  if (trimmed.length > LIMITS.readUrl || !URL_PATTERN.test(trimmed)) {
+    throw new Error('ছবির লিঙ্কটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।');
+  }
+  return trimmed;
+}
+
+function validateNavOrUrl(url: string): string {
+  const trimmed = clamp(url, LIMITS.readUrl);
+  if (!trimmed) return '';
+  if (!/^(https:\/\/.*|http:\/\/.*|#.*|\/.*|)$/.test(trimmed)) {
+    throw new Error('লিঙ্কটি https://, http://, / অথবা # দিয়ে শুরু হতে হবে।');
+  }
+  return trimmed;
+}
+
+async function resolveUniqueSlugId(
+  collectionName: 'writers' | 'books',
+  preferredSource: string,
+  fallbackPrefix: string,
+): Promise<string> {
+  const base = slugifyAscii(preferredSource);
+  if (!base || !ID_PATTERN.test(base)) {
+    return makeSafeId(fallbackPrefix);
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const candidate = i === 0 ? base : `${base}-${i + 1}`;
+    try {
+      const snap = await getDoc(doc(db, collectionName, candidate));
+      if (!snap.exists()) return candidate;
+    } catch {
+      return makeSafeId(fallbackPrefix);
+    }
+  }
+  return makeSafeId(fallbackPrefix);
 }
 
 export async function fetchPublicWriters(): Promise<Writer[]> {
@@ -204,7 +267,7 @@ export async function saveWriter(input: WriterInput): Promise<string> {
   const name = clamp(input.name, LIMITS.writerName);
   const englishName = clamp(input.englishName ?? '', LIMITS.writerEnglishName);
   const role = clamp(input.role ?? '', LIMITS.writerRole);
-  const photoUrl = validateUrl(input.photoUrl ?? '');
+  const photoUrl = validateImageUrl(input.photoUrl ?? '');
   const birthDate = clamp(input.birthDate ?? '', LIMITS.writerBirthDate);
   const birthPlace = clamp(input.birthPlace ?? '', LIMITS.writerBirthPlace);
   const deathDate = clamp(input.deathDate ?? '', LIMITS.writerDeathDate);
@@ -219,7 +282,10 @@ export async function saveWriter(input: WriterInput): Promise<string> {
   }
 
   const isUpdate = Boolean(input.id && ID_PATTERN.test(input.id));
-  const id = isUpdate && input.id ? input.id : makeSafeId('w');
+  const id =
+    isUpdate && input.id
+      ? input.id
+      : await resolveUniqueSlugId('writers', englishName || name, 'w');
   const path = `writers/${id}`;
 
   const fields = {
@@ -279,6 +345,17 @@ export interface BookInput {
   pages?: string;
   isbn?: string;
   readUrl?: string;
+  price?: string;
+  originalPrice?: string;
+  inStock?: boolean;
+  coverUrl?: string;
+  sampleExcerpt?: string;
+  binding?: string;
+  edition?: string;
+  paperQuality?: string;
+  isNewRelease?: boolean;
+  isBestseller?: boolean;
+  isPreOrder?: boolean;
   isPublic: boolean;
 }
 
@@ -296,6 +373,17 @@ export async function saveBook(input: BookInput): Promise<string> {
   const pages = clamp(input.pages ?? '', LIMITS.bookPages);
   const isbn = clamp(input.isbn ?? '', LIMITS.bookIsbn);
   const readUrl = validateUrl(input.readUrl ?? '');
+  const price = clamp(input.price ?? '', LIMITS.bookPrice);
+  const originalPrice = clamp(input.originalPrice ?? '', LIMITS.bookOriginalPrice);
+  const inStock = input.inStock !== false;
+  const coverUrl = validateImageUrl(input.coverUrl ?? '');
+  const sampleExcerpt = clamp(input.sampleExcerpt ?? '', LIMITS.bookSampleExcerpt);
+  const binding = clamp(input.binding ?? '', LIMITS.bookBinding);
+  const edition = clamp(input.edition ?? '', LIMITS.bookEdition);
+  const paperQuality = clamp(input.paperQuality ?? '', LIMITS.bookPaperQuality);
+  const isNewRelease = Boolean(input.isNewRelease);
+  const isBestseller = Boolean(input.isBestseller);
+  const isPreOrder = Boolean(input.isPreOrder);
 
   if (!title) throw new Error('বইয়ের নাম লিখুন।');
   if (!writerId || !ID_PATTERN.test(writerId)) throw new Error('একজন লেখক নির্বাচন করুন।');
@@ -305,38 +393,44 @@ export async function saveBook(input: BookInput): Promise<string> {
   if (!note) throw new Error('সম্পাদকের নোট লিখুন।');
 
   const isUpdate = Boolean(input.id && ID_PATTERN.test(input.id));
-  const id = isUpdate && input.id ? input.id : makeSafeId('b');
+  const id =
+    isUpdate && input.id ? input.id : await resolveUniqueSlugId('books', title, 'b');
   const path = `books/${id}`;
+
+  const fields = {
+    title,
+    writerId,
+    type,
+    color,
+    about,
+    note,
+    year,
+    pages,
+    isbn,
+    readUrl,
+    price,
+    originalPrice,
+    inStock,
+    coverUrl,
+    sampleExcerpt,
+    binding,
+    edition,
+    paperQuality,
+    isNewRelease,
+    isBestseller,
+    isPreOrder,
+    isPublic: Boolean(input.isPublic),
+  };
 
   try {
     if (isUpdate) {
       await updateDoc(doc(db, 'books', id), {
-        title,
-        writerId,
-        type,
-        color,
-        about,
-        note,
-        year,
-        pages,
-        isbn,
-        readUrl,
-        isPublic: Boolean(input.isPublic),
+        ...fields,
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(doc(db, 'books', id), {
-        title,
-        writerId,
-        type,
-        color,
-        about,
-        note,
-        year,
-        pages,
-        isbn,
-        readUrl,
-        isPublic: Boolean(input.isPublic),
+        ...fields,
         createdBy: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -401,8 +495,11 @@ export async function saveSiteContent(input: SiteContent): Promise<void> {
   if (!uid) throw new Error('প্রথমে লগইন করুন।');
 
   const logoUrl = clamp(input.brand.logoUrl, LIMITS.cmsLogoUrl);
-  if (logoUrl && !ASSET_OR_URL_PATTERN.test(logoUrl)) {
-    throw new Error('লোগোর লিঙ্ক অবশ্যই https://, http:// অথবা /assets/ দিয়ে শুরু হতে হবে।');
+  if (logoUrl && !ASSET_OR_IMAGE_PATTERN.test(logoUrl)) {
+    throw new Error('লোগোর লিঙ্কটি https://, http://, /assets/ অথবা ডিভাইস থেকে নেওয়া ছবি হতে হবে।');
+  }
+  if (!logoUrl.startsWith('data:image/') && logoUrl.length > LIMITS.readUrl) {
+    throw new Error('লোগোর লিঙ্কটি ৩০০ অক্ষরের মধ্যে হতে হবে।');
   }
 
   const d = DEFAULT_SITE_CONTENT;
@@ -572,6 +669,27 @@ export async function seedStarterCatalog(): Promise<void> {
         pages: b.pages ?? '',
         isbn: b.isbn ?? '',
         readUrl: b.readUrl ?? '',
+        price: b.price ?? '',
+        originalPrice: b.originalPrice ?? '',
+        inStock: b.inStock !== false,
+        coverUrl: b.coverUrl ?? '',
+        sampleExcerpt: b.sampleExcerpt ?? '',
+        isNewRelease: Boolean(b.isNewRelease),
+        isBestseller: Boolean(b.isBestseller),
+        isPreOrder: Boolean(b.isPreOrder),
+        isPublic: true,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    for (const c of STARTER_COMBOS) {
+      bookAndSiteBatch.set(doc(db, 'combos', c.id), {
+        title: c.title,
+        description: c.description ?? '',
+        bookIds: c.bookIds,
+        price: c.price,
+        originalPrice: c.originalPrice ?? '',
         isPublic: true,
         createdBy: uid,
         createdAt: serverTimestamp(),
@@ -669,5 +787,651 @@ export async function removeAccessRole(emailRaw: string): Promise<void> {
     await deleteDoc(doc(db, 'accessRoles', email));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Combo Packages ----
+export async function fetchPublicCombos(): Promise<Combo[]> {
+  const path = 'combos';
+  try {
+    const q = query(collection(db, path), where('isPublic', '==', true), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Combo, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllCombosForAdmin(): Promise<Combo[]> {
+  const path = 'combos';
+  try {
+    const q = query(collection(db, path), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Combo, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export interface ComboInput {
+  id?: string;
+  title: string;
+  description?: string;
+  bookIds: string[];
+  price: string;
+  originalPrice?: string;
+  isPublic: boolean;
+}
+
+export async function saveCombo(input: ComboInput): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const title = clamp(input.title, LIMITS.comboTitle);
+  const description = clamp(input.description ?? '', LIMITS.comboDesc);
+  const price = clamp(input.price, LIMITS.bookPrice);
+  const originalPrice = clamp(input.originalPrice ?? '', LIMITS.bookOriginalPrice);
+  const bookIds = Array.from(new Set(input.bookIds.filter((id) => ID_PATTERN.test(id)))).slice(0, 10);
+
+  if (!title) throw new Error('প্যাকেজের নাম লিখুন।');
+  if (!price) throw new Error('প্যাকেজের মূল্য লিখুন।');
+  if (bookIds.length === 0) throw new Error('প্যাকেজে অন্তত একটি বই নির্বাচন করুন।');
+
+  const isUpdate = Boolean(input.id && ID_PATTERN.test(input.id));
+  const id = isUpdate && input.id ? input.id : makeSafeId('c');
+  const path = `combos/${id}`;
+
+  const fields = {
+    title,
+    description,
+    bookIds,
+    price,
+    originalPrice,
+    isPublic: Boolean(input.isPublic),
+  };
+
+  try {
+    if (isUpdate) {
+      await updateDoc(doc(db, 'combos', id), {
+        ...fields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'combos', id), {
+        ...fields,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, isUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function removeCombo(comboId: string): Promise<void> {
+  const path = `combos/${comboId}`;
+  try {
+    await deleteDoc(doc(db, 'combos', comboId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Reader Reviews ----
+export async function fetchApprovedReviews(): Promise<Review[]> {
+  const path = 'reviews';
+  try {
+    const q = query(collection(db, path), where('approved', '==', true), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Review, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllReviewsForAdmin(): Promise<Review[]> {
+  const path = 'reviews';
+  try {
+    const q = query(collection(db, path), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Review, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitReview(input: {
+  bookId: string;
+  bookTitle: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+}): Promise<string> {
+  const reviewerName = clamp(input.reviewerName, LIMITS.reviewName);
+  const comment = clamp(input.comment, LIMITS.reviewComment);
+  const rating = Math.min(5, Math.max(1, Math.round(input.rating)));
+  if (!ID_PATTERN.test(input.bookId)) throw new Error('অবৈধ বইয়ের তথ্য।');
+  if (!reviewerName) throw new Error('আপনার নাম লিখুন।');
+  if (!comment) throw new Error('মতামত লিখুন।');
+
+  const id = makeSafeId('rev');
+  const path = `reviews/${id}`;
+  try {
+    await setDoc(doc(db, 'reviews', id), {
+      bookId: input.bookId,
+      bookTitle: clamp(input.bookTitle, LIMITS.bookTitle),
+      reviewerName,
+      rating,
+      comment,
+      approved: false,
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function setReviewApproved(reviewId: string, approved: boolean): Promise<void> {
+  const path = `reviews/${reviewId}`;
+  try {
+    await updateDoc(doc(db, 'reviews', reviewId), { approved });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeReview(reviewId: string): Promise<void> {
+  const path = `reviews/${reviewId}`;
+  try {
+    await deleteDoc(doc(db, 'reviews', reviewId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Restock & Pre-Order Requests ----
+export async function submitBookRequest(input: {
+  bookId: string;
+  bookTitle: string;
+  requestType: BookRequestType;
+  readerName: string;
+  phone: string;
+  note?: string;
+}): Promise<string> {
+  const readerName = clamp(input.readerName, LIMITS.requestName);
+  const phone = clamp(input.phone, LIMITS.requestPhone);
+  const note = clamp(input.note ?? '', LIMITS.requestNote);
+  if (!ID_PATTERN.test(input.bookId)) throw new Error('অবৈধ বইয়ের তথ্য।');
+  if (!readerName) throw new Error('আপনার নাম লিখুন।');
+  if (phone.length < 6) throw new Error('সঠিক মোবাইল নম্বর লিখুন।');
+
+  const id = makeSafeId('req');
+  const path = `bookRequests/${id}`;
+  try {
+    await setDoc(doc(db, 'bookRequests', id), {
+      bookId: input.bookId,
+      bookTitle: clamp(input.bookTitle, LIMITS.bookTitle),
+      requestType: input.requestType,
+      readerName,
+      phone,
+      note,
+      status: 'new',
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAllBookRequests(): Promise<BookRequest[]> {
+  const path = 'bookRequests';
+  try {
+    const q = query(collection(db, path), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BookRequest, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateBookRequestStatus(
+  requestId: string,
+  status: BookRequestStatus,
+): Promise<void> {
+  const path = `bookRequests/${requestId}`;
+  try {
+    await updateDoc(doc(db, 'bookRequests', requestId), { status });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeBookRequest(requestId: string): Promise<void> {
+  const path = `bookRequests/${requestId}`;
+  try {
+    await deleteDoc(doc(db, 'bookRequests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Manuscript Submissions ----
+export async function submitManuscript(input: {
+  authorName: string;
+  phone: string;
+  email?: string;
+  bookTitle: string;
+  category: string;
+  synopsis: string;
+  sampleUrl?: string;
+}): Promise<string> {
+  const authorName = clamp(input.authorName, LIMITS.manuscriptAuthor);
+  const phone = clamp(input.phone, LIMITS.requestPhone);
+  const email = clamp(input.email ?? '', LIMITS.siteEmail);
+  const bookTitle = clamp(input.bookTitle, LIMITS.manuscriptTitle);
+  const category = clamp(input.category, LIMITS.bookType);
+  const synopsis = clamp(input.synopsis, LIMITS.manuscriptSynopsis);
+  const sampleUrl = validateUrl(input.sampleUrl ?? '');
+
+  if (!authorName) throw new Error('লেখকের নাম লিখুন।');
+  if (phone.length < 6) throw new Error('সঠিক মোবাইল নম্বর লিখুন।');
+  if (!bookTitle) throw new Error('পাণ্ডুলিপির নাম লিখুন।');
+  if (!synopsis) throw new Error('পাণ্ডুলিপির সারসংক্ষেপ লিখুন।');
+
+  const id = makeSafeId('ms');
+  const path = `manuscripts/${id}`;
+  try {
+    await setDoc(doc(db, 'manuscripts', id), {
+      authorName,
+      phone,
+      email,
+      bookTitle,
+      category: category || 'উপন্যাস',
+      synopsis,
+      sampleUrl,
+      status: 'new',
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAllManuscripts(): Promise<Manuscript[]> {
+  const path = 'manuscripts';
+  try {
+    const q = query(collection(db, path), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Manuscript, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateManuscriptStatus(
+  manuscriptId: string,
+  status: ManuscriptStatus,
+): Promise<void> {
+  const path = `manuscripts/${manuscriptId}`;
+  try {
+    await updateDoc(doc(db, 'manuscripts', manuscriptId), { status });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeManuscript(manuscriptId: string): Promise<void> {
+  const path = `manuscripts/${manuscriptId}`;
+  try {
+    await deleteDoc(doc(db, 'manuscripts', manuscriptId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Direct Customer Orders ----
+function generateOrderCode(): string {
+  const d = new Date();
+  const ym = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const tail = String(Math.floor(1000 + Math.random() * 9000));
+  return `BB-${ym}-${tail}`;
+}
+
+export async function submitOrder(input: {
+  customerName: string;
+  phone: string;
+  address: string;
+  deliveryZone: DeliveryZone;
+  deliveryCharge: number;
+  paymentMethod: PaymentMethod;
+  bkashTrxId?: string;
+  note?: string;
+  items: OrderItem[];
+  subtotal: number;
+  total: number;
+}): Promise<{ id: string; orderCode: string }> {
+  const customerName = clamp(input.customerName, LIMITS.writerName);
+  const phone = clamp(input.phone, LIMITS.requestPhone);
+  const address = clamp(input.address, LIMITS.orderAddress);
+  const bkashTrxId = clamp(input.bkashTrxId ?? '', LIMITS.orderBkashTrx);
+  const note = clamp(input.note ?? '', LIMITS.requestNote);
+  const items = input.items.slice(0, 25).map((item) => ({
+    kind: item.kind === 'combo' ? ('combo' as const) : ('book' as const),
+    id: clamp(item.id, 128),
+    title: clamp(item.title, 160),
+    qty: Math.max(1, Math.min(99, Math.round(item.qty))),
+    unitPrice: Math.max(0, Math.min(100000, Math.round(item.unitPrice))),
+  }));
+
+  if (!customerName) throw new Error('আপনার নাম লিখুন।');
+  if (phone.length < 6) throw new Error('সঠিক মোবাইল নম্বর লিখুন।');
+  if (address.length < 3) throw new Error('পূর্ণ ডেলিভারি ঠিকানা লিখুন।');
+  if (items.length === 0) throw new Error('ব্যাগে কোনো বই নেই।');
+
+  const deliveryCharge = Math.max(0, Math.min(5000, Math.round(input.deliveryCharge)));
+  const subtotal = Math.max(0, Math.min(1000000, Math.round(input.subtotal)));
+  const total = Math.max(0, Math.min(1005000, Math.round(input.total)));
+  const id = makeSafeId('ord');
+  const orderCode = generateOrderCode();
+  const path = `orders/${id}`;
+
+  try {
+    await setDoc(doc(db, 'orders', id), {
+      orderCode,
+      customerName,
+      phone,
+      address,
+      deliveryZone: input.deliveryZone,
+      deliveryCharge,
+      paymentMethod: input.paymentMethod,
+      bkashTrxId,
+      note,
+      items,
+      subtotal,
+      total,
+      status: 'new',
+      createdAt: serverTimestamp(),
+    });
+    return { id, orderCode };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAllOrders(): Promise<Order[]> {
+  const path = 'orders';
+  try {
+    const q = query(collection(db, path), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Order, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
+  const path = `orders/${orderId}`;
+  try {
+    await updateDoc(doc(db, 'orders', orderId), { status });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeOrder(orderId: string): Promise<void> {
+  const path = `orders/${orderId}`;
+  try {
+    await deleteDoc(doc(db, 'orders', orderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- News & Events ----
+export async function fetchPublicNewsEvents(): Promise<NewsEvent[]> {
+  const path = 'newsEvents';
+  try {
+    const q = query(collection(db, path), where('isPublic', '==', true), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<NewsEvent, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllNewsEventsForAdmin(): Promise<NewsEvent[]> {
+  const path = 'newsEvents';
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<NewsEvent, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveNewsEvent(input: {
+  id?: string;
+  title: string;
+  category: NewsCategory;
+  dateText: string;
+  location?: string;
+  summary: string;
+  imageUrl?: string;
+  isPublic: boolean;
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const title = clamp(input.title, LIMITS.newsTitle);
+  const dateText = clamp(input.dateText, LIMITS.newsDateText);
+  const location = clamp(input.location ?? '', LIMITS.newsLocation);
+  const summary = clamp(input.summary, LIMITS.newsSummary);
+  const imageUrl = validateImageUrl(input.imageUrl ?? '');
+
+  if (!title) throw new Error('শিরোনাম লিখুন।');
+  if (!dateText) throw new Error('তারিখ বা সময় লিখুন।');
+  if (!summary) throw new Error('সংক্ষিপ্ত বিবরণ লিখুন।');
+
+  const isUpdate = Boolean(input.id && ID_PATTERN.test(input.id));
+  const id = isUpdate && input.id ? input.id : makeSafeId('ev');
+  const path = `newsEvents/${id}`;
+  const fields = {
+    title,
+    category: input.category,
+    dateText,
+    location,
+    summary,
+    imageUrl,
+    isPublic: Boolean(input.isPublic),
+  };
+
+  try {
+    if (isUpdate) {
+      await updateDoc(doc(db, 'newsEvents', id), { ...fields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(doc(db, 'newsEvents', id), {
+        ...fields,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, isUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function removeNewsEvent(eventId: string): Promise<void> {
+  const path = `newsEvents/${eventId}`;
+  try {
+    await deleteDoc(doc(db, 'newsEvents', eventId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Custom Hero Banners ----
+export async function fetchPublicBanners(): Promise<HeroBanner[]> {
+  const path = 'banners';
+  try {
+    const q = query(collection(db, path), where('isPublic', '==', true), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<HeroBanner, 'id'>),
+      }))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllBannersForAdmin(): Promise<HeroBanner[]> {
+  const path = 'banners';
+  try {
+    const q = query(collection(db, path), limit(40));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<HeroBanner, 'id'>),
+      }))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveHeroBanner(input: {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  ctaLabel?: string;
+  ctaLink?: string;
+  imageUrl: string;
+  sortOrder?: number;
+  isPublic: boolean;
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const title = clamp(input.title, LIMITS.bannerTitle);
+  const subtitle = clamp(input.subtitle ?? '', LIMITS.bannerSubtitle);
+  const ctaLabel = clamp(input.ctaLabel ?? '', LIMITS.bannerCtaLabel);
+  const ctaLink = validateNavOrUrl(input.ctaLink ?? '');
+  const imageUrl = validateImageUrl(input.imageUrl ?? '');
+  const sortOrder = Math.max(0, Math.min(100, Math.round(input.sortOrder ?? 0)));
+
+  if (!title) throw new Error('ব্যানারের শিরোনাম লিখুন।');
+  if (!imageUrl) throw new Error('ব্যানারের জন্য একটি ছবি নির্বাচন করুন।');
+
+  const isUpdate = Boolean(input.id && ID_PATTERN.test(input.id));
+  const id = isUpdate && input.id ? input.id : makeSafeId('bn');
+  const path = `banners/${id}`;
+  const fields = {
+    title,
+    subtitle,
+    ctaLabel,
+    ctaLink,
+    imageUrl,
+    sortOrder,
+    isPublic: Boolean(input.isPublic),
+  };
+
+  try {
+    if (isUpdate) {
+      await updateDoc(doc(db, 'banners', id), { ...fields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(doc(db, 'banners', id), {
+        ...fields,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, isUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function removeHeroBanner(bannerId: string): Promise<void> {
+  const path = `banners/${bannerId}`;
+  try {
+    await deleteDoc(doc(db, 'banners', bannerId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Top Announcement Bar (siteInfo/storefront) ----
+export async function fetchStorefrontConfig(): Promise<StorefrontConfig | null> {
+  const path = 'siteInfo/storefront';
+  try {
+    const snap = await getDoc(doc(db, 'siteInfo', 'storefront'));
+    if (!snap.exists()) return null;
+    return snap.data() as StorefrontConfig;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveStorefrontConfig(input: {
+  announcementEnabled: boolean;
+  announcementText: string;
+  announcementLink?: string;
+}): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const announcementText = clamp(input.announcementText, LIMITS.announcementText);
+  const announcementLink = validateNavOrUrl(input.announcementLink ?? '');
+  const path = 'siteInfo/storefront';
+
+  try {
+    await setDoc(doc(db, 'siteInfo', 'storefront'), {
+      announcementEnabled: Boolean(input.announcementEnabled),
+      announcementText,
+      announcementLink,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
