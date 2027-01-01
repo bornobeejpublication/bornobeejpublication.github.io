@@ -158,13 +158,7 @@ export function OrderTrackingModal({
     setInvoiceData(null);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (invoiceData) {
-          setInvoiceData(null);
-        } else {
-          onClose();
-        }
-      }
+      if (e.key === 'Escape') onClose();
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';

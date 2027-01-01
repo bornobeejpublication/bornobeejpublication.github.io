@@ -23,6 +23,8 @@ import {
   type Order,
   type OrderStatus,
   type PaymentMethod,
+  type SiteContent,
+  type SiteInfo,
   type StorefrontConfig,
 } from '../types';
 import {
@@ -51,6 +53,8 @@ interface AdminExtrasTabsProps {
   banners: HeroBanner[];
   coupons: Coupon[];
   storefront: StorefrontConfig;
+  siteContent?: SiteContent;
+  siteInfo?: SiteInfo;
   onRefreshAll: () => Promise<void>;
   onNotice: (n: { type: 'ok' | 'err'; text: string } | null) => void;
 }
@@ -131,6 +135,8 @@ export function AdminExtrasTabs({
   banners,
   coupons,
   storefront,
+  siteContent,
+  siteInfo,
   onRefreshAll,
   onNotice,
 }: AdminExtrasTabsProps) {
@@ -508,8 +514,16 @@ export function AdminExtrasTabs({
             const waPhone = toWhatsAppInternational(order.phone);
             const cleanPhoneDigits = normalizePhoneForLookup(order.phone);
             const statusText = badge.label;
-            const courierLine = order.courierTrackingCode
-              ? ` কুরিয়ার (${order.courierName || 'Steadfast'}): ${order.courierTrackingCode}`
+            const cleanTracking = order.courierTrackingCode?.trim() || '';
+            const isSteadfastOrder =
+              Boolean(cleanTracking) &&
+              (!order.courierName || order.courierName.toLowerCase().includes('steadfast'));
+            const courierLine = cleanTracking
+              ? ` কুরিয়ার (${order.courierName || 'Steadfast'}): ${cleanTracking}${
+                  isSteadfastOrder
+                    ? ` (ট্র্যাক: https://steadfast.com.bd/t/${encodeURIComponent(cleanTracking)})`
+                    : ''
+                }`
               : '';
             const notifyMsg = `আসসালামু আলাইকুম ${order.customerName}, বর্ণবীজ প্রকাশনী থেকে আপনার অর্ডার (${order.orderCode}, মোট ${formatBDT(order.total)}) সম্পর্কে জানাচ্ছি: বর্তমান অবস্থা — ${statusText}।${courierLine}`;
             const emailSubject = `বর্ণবীজ প্রকাশনী — অর্ডার ${order.orderCode} (${statusText})`;
@@ -741,6 +755,8 @@ export function AdminExtrasTabs({
                 } satisfies InvoiceData)
               : null
           }
+          siteContent={siteContent}
+          siteInfo={siteInfo}
           onClose={() => setInvoiceOrder(null)}
         />
       </div>

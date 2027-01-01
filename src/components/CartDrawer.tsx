@@ -426,6 +426,8 @@ export function CartDrawer({
       setAppliedCoupon(null);
       setCouponInput('');
       setCouponMsg(null);
+      setBkashTrxId('');
+      setOrderNote('');
       onClearCart();
     } catch (err) {
       setErrorMsg(

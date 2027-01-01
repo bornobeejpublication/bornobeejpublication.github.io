@@ -2334,6 +2334,8 @@ export function AdminStudioModal({
                     banners={adminBanners}
                     coupons={adminCoupons}
                     storefront={storefrontCfg}
+                    siteContent={siteContent}
+                    siteInfo={siteInfo}
                     onNotice={setNotice}
                     onRefreshAll={async () => {
                       await Promise.all([refreshStorefrontExtras(), onRefresh()]);
