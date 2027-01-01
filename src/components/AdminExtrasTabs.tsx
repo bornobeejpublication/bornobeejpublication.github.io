@@ -1,14 +1,16 @@
 import { FormEvent, useMemo, useState } from 'react';
 import {
   Download,
+  Mail,
   MessageCircle,
+  MessageSquare,
   Pencil,
   Phone,
   Printer,
   Search,
   Tag,
   Trash2,
-  X,
+  Truck,
 } from 'lucide-react';
 import {
   LIMITS,
@@ -33,11 +35,13 @@ import {
   saveHeroBanner,
   saveNewsEvent,
   saveStorefrontConfig,
+  updateOrderCourier,
   updateOrderStatus,
 } from '../lib/catalogService';
-import { exportOrdersToCsv } from '../lib/exportOrdersCsv';
+import { exportOrdersToCsv, exportSteadfastBulkCsv } from '../lib/exportOrdersCsv';
 import { formatBDT, toBengaliDigits } from '../lib/price';
 import { ImagePickerField } from './ImagePickerField';
+import { type InvoiceData, InvoiceModal } from './InvoiceModal';
 
 interface AdminExtrasTabsProps {
   tab: 'orders' | 'news' | 'banners' | 'coupons';
@@ -98,6 +102,7 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cod: 'ক্যাশ অন ডেলিভারি',
   bkash: 'বিকাশ',
   nagad: 'নগদ',
+  card: 'কার্ড / ব্যাংক',
 };
 
 const emptyCouponForm = {
@@ -133,6 +138,9 @@ export function AdminExtrasTabs({
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
   const [orderQuery, setOrderQuery] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+  const [courierDrafts, setCourierDrafts] = useState<
+    Record<string, { name: string; code: string }>
+  >({});
 
   const [couponForm, setCouponForm] = useState(emptyCouponForm);
   const [newsForm, setNewsForm] = useState(emptyNewsForm);
@@ -182,6 +190,31 @@ export function AdminExtrasTabs({
       onNotice({
         type: 'err',
         text: err instanceof Error ? err.message : 'স্ট্যাটাস আপডেটে সমস্যা হয়েছে।',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveCourier = async (order: Order) => {
+    const draft = courierDrafts[order.id] ?? {
+      name: order.courierName || 'Steadfast Courier',
+      code: order.courierTrackingCode || '',
+    };
+    setBusy(true);
+    onNotice(null);
+    try {
+      await updateOrderCourier(
+        order,
+        draft.name.trim() || 'Steadfast Courier',
+        draft.code.trim(),
+      );
+      await onRefreshAll();
+      onNotice({ type: 'ok', text: 'কুরিয়ার ট্র্যাকিং কোড সংরক্ষিত হয়েছে।' });
+    } catch (err) {
+      onNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'কুরিয়ার তথ্য সংরক্ষণে সমস্যা হয়েছে।',
       });
     } finally {
       setBusy(false);
@@ -433,14 +466,24 @@ export function AdminExtrasTabs({
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => exportOrdersToCsv(filteredOrders)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Excel / CSV ডাউনলোড
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => exportSteadfastBulkCsv(filteredOrders)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--deep)] text-white border border-[var(--gold)] hover:bg-[var(--deep-hover)] rounded-[2px] cursor-pointer whitespace-nowrap"
+              >
+                <Truck className="w-3.5 h-3.5 text-[var(--gold)]" />
+                Steadfast CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => exportOrdersToCsv(filteredOrders)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Excel / CSV ডাউনলোড
+              </button>
+            </div>
           </div>
 
           <div className="relative">
@@ -463,8 +506,18 @@ export function AdminExtrasTabs({
           filteredOrders.map((order) => {
             const badge = ORDER_STATUS_LABELS[order.status] ?? ORDER_STATUS_LABELS.new;
             const waPhone = toWhatsAppInternational(order.phone);
-            const waMsg = `আসসালামু আলাইকুম ${order.customerName}, বর্ণবীজ প্রকাশনী থেকে আপনার অর্ডার (${order.orderCode}, মোট ${formatBDT(order.total)}) সম্পর্কে যোগাযোগ করছি।`;
+            const cleanPhoneDigits = normalizePhoneForLookup(order.phone);
+            const statusText = badge.label;
+            const courierLine = order.courierTrackingCode
+              ? ` কুরিয়ার (${order.courierName || 'Steadfast'}): ${order.courierTrackingCode}`
+              : '';
+            const notifyMsg = `আসসালামু আলাইকুম ${order.customerName}, বর্ণবীজ প্রকাশনী থেকে আপনার অর্ডার (${order.orderCode}, মোট ${formatBDT(order.total)}) সম্পর্কে জানাচ্ছি: বর্তমান অবস্থা — ${statusText}।${courierLine}`;
+            const emailSubject = `বর্ণবীজ প্রকাশনী — অর্ডার ${order.orderCode} (${statusText})`;
             const payLabel = PAYMENT_LABELS[order.paymentMethod] ?? 'ক্যাশ অন ডেলিভারি';
+            const draftCourier = courierDrafts[order.id] ?? {
+              name: order.courierName || 'Steadfast Courier',
+              code: order.courierTrackingCode || '',
+            };
             return (
               <article
                 key={order.id}
@@ -492,9 +545,9 @@ export function AdminExtrasTabs({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {order.phone && (
+                    {cleanPhoneDigits && (
                       <a
-                        href={`tel:${normalizePhoneForLookup(order.phone)}`}
+                        href={`tel:${cleanPhoneDigits}`}
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px]"
                         title="গ্রাহককে কল করুন"
                       >
@@ -502,9 +555,29 @@ export function AdminExtrasTabs({
                         কল
                       </a>
                     )}
+                    {cleanPhoneDigits && (
+                      <a
+                        href={`sms:${cleanPhoneDigits}?body=${encodeURIComponent(notifyMsg)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px]"
+                        title="SMS নোটিফিকেশন পাঠান"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
+                        SMS
+                      </a>
+                    )}
+                    {order.customerEmail && order.customerEmail.includes('@') && (
+                      <a
+                        href={`mailto:${order.customerEmail}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(notifyMsg)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px]"
+                        title="ইমেইল পাঠান"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-[var(--deep)] dark:text-[var(--gold)]" />
+                        Email
+                      </a>
+                    )}
                     {waPhone && (
                       <a
-                        href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}`}
+                        href={`https://wa.me/${waPhone}?text=${encodeURIComponent(notifyMsg)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px]"
@@ -552,7 +625,10 @@ export function AdminExtrasTabs({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                   <div className="space-y-1">
                     <p className="font-medium text-[var(--ink)]">{order.customerName}</p>
-                    <p className="text-xs text-[var(--muted)] tabular-nums">ফোন: {order.phone}</p>
+                    <p className="text-xs text-[var(--muted)] tabular-nums">
+                      ফোন: {order.phone}
+                      {order.customerEmail ? ` · ${order.customerEmail}` : ''}
+                    </p>
                     <p className="text-xs text-[var(--muted)]">ঠিকানা: {order.address}</p>
                     <p className="text-xs text-[var(--muted)]">
                       এলাকা: {DELIVERY_ZONE_LABELS[order.deliveryZone]}
@@ -593,134 +669,80 @@ export function AdminExtrasTabs({
                     </div>
                   </div>
                 </div>
+
+                {/* Courier Consignment Tracking Bar */}
+                <div className="pt-2.5 border-t border-[var(--line)]/70 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1 text-[var(--muted)] shrink-0">
+                    <Truck className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
+                    কুরিয়ার ট্র্যাকিং:
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={LIMITS.orderCourierName}
+                    placeholder="Steadfast Courier"
+                    value={draftCourier.name}
+                    onChange={(e) =>
+                      setCourierDrafts((prev) => ({
+                        ...prev,
+                        [order.id]: { ...draftCourier, name: e.target.value },
+                      }))
+                    }
+                    className="w-36 px-2.5 py-1 text-xs bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    maxLength={LIMITS.orderCourierCode}
+                    placeholder="Steadfast Consignment / Tracking Code"
+                    value={draftCourier.code}
+                    onChange={(e) =>
+                      setCourierDrafts((prev) => ({
+                        ...prev,
+                        [order.id]: { ...draftCourier, code: e.target.value },
+                      }))
+                    }
+                    className="flex-1 min-w-[12rem] px-2.5 py-1 text-xs bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleSaveCourier(order)}
+                    className="px-3 py-1 text-xs font-medium bg-[var(--deep)] text-white border border-[var(--gold)] rounded-[2px] cursor-pointer disabled:opacity-60"
+                  >
+                    কুরিয়ার সেভ
+                  </button>
+                </div>
               </article>
             );
           })
         )}
 
-        {/* In-DOM Printable Invoice Modal */}
-        {invoiceOrder && (
-          <div
-            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 print-invoice-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="invoice-title"
-            onClick={() => setInvoiceOrder(null)}
-          >
-            <div
-              id="printable-invoice"
-              className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white text-[#14231e] border border-[#cfd9d3] border-t-4 border-t-[#0f3b30] p-6 sm:p-7 space-y-5 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#cfd9d3]">
-                <div>
-                  <h3 id="invoice-title" className="font-display text-2xl text-[#0f3b30]">
-                    বর্ণবীজ প্রকাশনী
-                  </h3>
-                  <p className="text-xs text-[#40524b]">অর্ডার চালান ও ডেলিভারি রশিদ</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-[#40524b]">অর্ডার কোড</p>
-                  <p className="font-semibold text-sm tabular-nums text-[#0f3b30]">
-                    {invoiceOrder.orderCode}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-b border-[#cfd9d3] pb-4">
-                <div className="space-y-1">
-                  <p className="font-semibold text-[#0f3b30]">গ্রাহকের তথ্য</p>
-                  <p className="font-medium text-sm">{invoiceOrder.customerName}</p>
-                  <p className="tabular-nums">মোবাইল: {invoiceOrder.phone}</p>
-                  <p>ঠিকানা: {invoiceOrder.address}</p>
-                </div>
-                <div className="space-y-1 sm:text-right">
-                  <p className="font-semibold text-[#0f3b30]">ডেলিভারি ও পেমেন্ট</p>
-                  <p>এলাকা: {DELIVERY_ZONE_LABELS[invoiceOrder.deliveryZone]}</p>
-                  <p>
-                    পেমেন্ট:{' '}
-                    {PAYMENT_LABELS[invoiceOrder.paymentMethod] ?? 'ক্যাশ অন ডেলিভারি'}
-                  </p>
-                  {invoiceOrder.bkashTrxId && (
-                    <p className="tabular-nums">TrxID: {invoiceOrder.bkashTrxId}</p>
-                  )}
-                  <p>
-                    অবস্থা: {(ORDER_STATUS_LABELS[invoiceOrder.status] ?? ORDER_STATUS_LABELS.new).label}
-                  </p>
-                </div>
-              </div>
-
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-[#cfd9d3] text-left text-[#40524b]">
-                    <th className="py-1.5 font-medium">বই / প্যাকেজ</th>
-                    <th className="py-1.5 font-medium text-center">পরিমাণ</th>
-                    <th className="py-1.5 font-medium text-right">মূল্য</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#edf1ed]">
-                  {invoiceOrder.items.map((item, idx) => (
-                    <tr key={`${item.id}-${idx}`}>
-                      <td className="py-2 pr-2">{item.title}</td>
-                      <td className="py-2 text-center tabular-nums">{toBengaliDigits(item.qty)}</td>
-                      <td className="py-2 text-right tabular-nums">
-                        {item.unitPrice > 0 ? formatBDT(item.unitPrice * item.qty) : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <div className="border-t border-[#cfd9d3] pt-3 space-y-1 text-xs">
-                <div className="flex justify-between text-[#40524b]">
-                  <span>বইয়ের মোট</span>
-                  <span className="tabular-nums">{formatBDT(invoiceOrder.subtotal)}</span>
-                </div>
-                {(invoiceOrder.discountAmount ?? 0) > 0 && (
-                  <div className="flex justify-between text-[#144734]">
-                    <span>প্রোমো ছাড় ({invoiceOrder.couponCode || 'কুপন'})</span>
-                    <span className="tabular-nums">-{formatBDT(invoiceOrder.discountAmount ?? 0)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-[#40524b]">
-                  <span>ডেলিভারি চার্জ</span>
-                  <span className="tabular-nums">
-                    {invoiceOrder.deliveryCharge === 0 ? 'ফ্রি' : formatBDT(invoiceOrder.deliveryCharge)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-base font-bold text-[#0f3b30] pt-1.5 border-t border-[#cfd9d3]">
-                  <span>সর্বমোট প্রদেয়</span>
-                  <span className="tabular-nums">{formatBDT(invoiceOrder.total)}</span>
-                </div>
-              </div>
-
-              {invoiceOrder.note && (
-                <p className="text-xs text-[#40524b] bg-[#f5f7f4] p-2.5 border border-[#cfd9d3]">
-                  গ্রাহকের মন্তব্য: {invoiceOrder.note}
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2 print-hidden-controls">
-                <button
-                  type="button"
-                  onClick={() => setInvoiceOrder(null)}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 text-xs border border-[#cfd9d3] text-[#14231e] rounded-[2px] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  বন্ধ করুন
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0f3b30] text-white rounded-[2px] cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5 text-[#d9a93a]" />
-                  প্রিন্ট / PDF সেভ
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <InvoiceModal
+          invoice={
+            invoiceOrder
+              ? ({
+                  orderCode: invoiceOrder.orderCode,
+                  customerName: invoiceOrder.customerName,
+                  phone: invoiceOrder.phone,
+                  customerEmail: invoiceOrder.customerEmail,
+                  address: invoiceOrder.address,
+                  deliveryZone: invoiceOrder.deliveryZone,
+                  paymentMethod: invoiceOrder.paymentMethod,
+                  bkashTrxId: invoiceOrder.bkashTrxId,
+                  couponCode: invoiceOrder.couponCode,
+                  discountAmount: invoiceOrder.discountAmount,
+                  courierName: invoiceOrder.courierName,
+                  courierTrackingCode: invoiceOrder.courierTrackingCode,
+                  items: invoiceOrder.items,
+                  subtotal: invoiceOrder.subtotal,
+                  deliveryCharge: invoiceOrder.deliveryCharge,
+                  total: invoiceOrder.total,
+                  status: invoiceOrder.status,
+                  note: invoiceOrder.note,
+                } satisfies InvoiceData)
+              : null
+          }
+          onClose={() => setInvoiceOrder(null)}
+        />
       </div>
     );
   }

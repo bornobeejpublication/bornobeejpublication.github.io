@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileText,
   Minus,
   Package,
   Phone,
@@ -13,14 +14,22 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import type { Book, Combo, Coupon, DeliveryZone, PaymentMethod, SiteInfo } from '../types';
+import type {
+  Book,
+  Combo,
+  Coupon,
+  DeliveryZone,
+  PaymentMethod,
+  SiteContent,
+  SiteInfo,
+} from '../types';
 import { computeCouponDiscount, submitOrder, validateCouponCode } from '../lib/catalogService';
 import { formatBDT, parsePriceNumber, toBengaliDigits } from '../lib/price';
-
+import { type InvoiceData, InvoiceModal } from './InvoiceModal';
+import { type PolicyTab } from './PolicyModal';
 import {
   CUSTOMER_INFO_STORAGE_KEY,
-  RECENT_ORDERS_STORAGE_KEY,
-  type RecentLocalOrder,
+  saveRecentLocalOrder,
 } from './OrderTrackingModal';
 
 export interface CartItem {
@@ -41,6 +50,7 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cod: 'ক্যাশ অন ডেলিভারি',
   bkash: 'বিকাশ',
   nagad: 'নগদ',
+  card: 'কার্ড / ব্যাংক',
 };
 
 interface CartDrawerProps {
@@ -50,11 +60,13 @@ interface CartDrawerProps {
   combos: Combo[];
   writerNameById: Map<string, string>;
   siteInfo: SiteInfo;
+  siteContent?: SiteContent;
   onClose: () => void;
   onUpdateQty: (kind: 'book' | 'combo', id: string, delta: number) => void;
   onRemoveItem: (kind: 'book' | 'combo', id: string) => void;
   onClearCart: () => void;
   onOpenTracking?: (orderCode: string) => void;
+  onOpenPolicy?: (tab: PolicyTab) => void;
 }
 
 interface PlacedOrderInfo {
@@ -63,21 +75,23 @@ interface PlacedOrderInfo {
   paymentMethod: PaymentMethod;
   whatsappUrl: string;
   summaryText: string;
+  invoice: InvoiceData;
 }
 
-function loadSavedCustomerInfo(): { name: string; phone: string; address: string } {
-  if (typeof window === 'undefined') return { name: '', phone: '', address: '' };
+function loadSavedCustomerInfo(): { name: string; phone: string; email: string; address: string } {
+  if (typeof window === 'undefined') return { name: '', phone: '', email: '', address: '' };
   try {
     const raw = window.localStorage.getItem(CUSTOMER_INFO_STORAGE_KEY);
-    if (!raw) return { name: '', phone: '', address: '' };
+    if (!raw) return { name: '', phone: '', email: '', address: '' };
     const parsed = JSON.parse(raw);
     return {
       name: typeof parsed?.name === 'string' ? parsed.name : '',
       phone: typeof parsed?.phone === 'string' ? parsed.phone : '',
+      email: typeof parsed?.email === 'string' ? parsed.email : '',
       address: typeof parsed?.address === 'string' ? parsed.address : '',
     };
   } catch {
-    return { name: '', phone: '', address: '' };
+    return { name: '', phone: '', email: '', address: '' };
   }
 }
 
@@ -88,14 +102,17 @@ export function CartDrawer({
   combos,
   writerNameById,
   siteInfo,
+  siteContent,
   onClose,
   onUpdateQty,
   onRemoveItem,
   onClearCart,
   onOpenTracking,
+  onOpenPolicy,
 }: CartDrawerProps) {
   const [customerName, setCustomerName] = useState(() => loadSavedCustomerInfo().name);
   const [customerPhone, setCustomerPhone] = useState(() => loadSavedCustomerInfo().phone);
+  const [customerEmail, setCustomerEmail] = useState(() => loadSavedCustomerInfo().email);
   const [customerAddress, setCustomerAddress] = useState(() => loadSavedCustomerInfo().address);
   const [orderNote, setOrderNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
@@ -112,6 +129,7 @@ export function CartDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [placedOrder, setPlacedOrder] = useState<PlacedOrderInfo | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -247,14 +265,16 @@ export function CartDrawer({
       );
       lines.push(`সর্বমোট: ${formatBDT(grandTotal)}${hasUnpriced ? '+' : ''}`);
     }
-    const isDigitalWallet = paymentMethod === 'bkash' || paymentMethod === 'nagad';
+    const hasPaymentRef =
+      paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'card';
     lines.push(
       `পেমেন্ট: ${PAYMENT_LABELS[paymentMethod]}${
-        isDigitalWallet && bkashTrxId.trim() ? ` (TrxID: ${bkashTrxId.trim()})` : ''
+        hasPaymentRef && bkashTrxId.trim() ? ` (Ref/TrxID: ${bkashTrxId.trim()})` : ''
       }`,
     );
     if (customerName.trim()) lines.push(`নাম: ${customerName.trim()}`);
     if (customerPhone.trim()) lines.push(`ফোন: ${customerPhone.trim()}`);
+    if (customerEmail.trim()) lines.push(`ইমেইল: ${customerEmail.trim()}`);
     if (customerAddress.trim()) lines.push(`ঠিকানা: ${customerAddress.trim()}`);
     if (orderNote.trim()) lines.push(`মন্তব্য: ${orderNote.trim()}`);
     return lines.join('\n');
@@ -310,48 +330,71 @@ export function CartDrawer({
     try {
       const cleanName = customerName.trim();
       const cleanPhone = customerPhone.trim();
+      const cleanEmail = customerEmail.trim();
       const cleanAddress = customerAddress.trim();
-      const isWallet = paymentMethod === 'bkash' || paymentMethod === 'nagad';
+      const hasPaymentRef =
+        paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'card';
+      const orderItemsPayload = enriched.map((entry) => ({
+        kind: entry.kind,
+        id: entry.id,
+        title: entry.title,
+        qty: entry.quantity,
+        unitPrice: entry.unitPrice ?? 0,
+      }));
+      const cleanTrx = hasPaymentRef ? bkashTrxId.trim() : '';
+      const cleanCoupon = couponDiscount > 0 && appliedCoupon ? appliedCoupon.code : '';
+      const cleanNote = orderNote.trim();
 
       const res = await submitOrder({
         customerName: cleanName,
         phone: cleanPhone,
+        customerEmail: cleanEmail,
         address: cleanAddress,
         deliveryZone: zone,
         deliveryCharge: deliveryFee,
         paymentMethod,
-        bkashTrxId: isWallet ? bkashTrxId.trim() : '',
-        couponCode: couponDiscount > 0 && appliedCoupon ? appliedCoupon.code : '',
+        bkashTrxId: cleanTrx,
+        couponCode: cleanCoupon,
         discountAmount: couponDiscount,
-        note: orderNote.trim(),
-        items: enriched.map((entry) => ({
-          kind: entry.kind,
-          id: entry.id,
-          title: entry.title,
-          qty: entry.quantity,
-          unitPrice: entry.unitPrice ?? 0,
-        })),
+        note: cleanNote,
+        items: orderItemsPayload,
         subtotal,
         total: grandTotal,
       });
 
+      const createdAtIso = new Date().toISOString();
       try {
         window.localStorage.setItem(
           CUSTOMER_INFO_STORAGE_KEY,
-          JSON.stringify({ name: cleanName, phone: cleanPhone, address: cleanAddress }),
+          JSON.stringify({
+            name: cleanName,
+            phone: cleanPhone,
+            email: cleanEmail,
+            address: cleanAddress,
+          }),
         );
-        const existingRaw = window.localStorage.getItem(RECENT_ORDERS_STORAGE_KEY);
-        const existingList: RecentLocalOrder[] = existingRaw ? JSON.parse(existingRaw) : [];
-        const updatedList: RecentLocalOrder[] = [
-          { orderCode: res.orderCode, createdAt: new Date().toISOString() },
-          ...(Array.isArray(existingList)
-            ? existingList.filter((item) => item?.orderCode !== res.orderCode)
-            : []),
-        ].slice(0, 6);
-        window.localStorage.setItem(RECENT_ORDERS_STORAGE_KEY, JSON.stringify(updatedList));
       } catch {
         // Ignore storage errors
       }
+
+      saveRecentLocalOrder({
+        orderCode: res.orderCode,
+        createdAt: createdAtIso,
+        customerName: cleanName,
+        phone: cleanPhone,
+        customerEmail: cleanEmail,
+        address: cleanAddress,
+        deliveryZone: zone,
+        deliveryCharge: deliveryFee,
+        paymentMethod,
+        bkashTrxId: cleanTrx,
+        couponCode: cleanCoupon,
+        discountAmount: couponDiscount,
+        note: cleanNote,
+        items: orderItemsPayload,
+        subtotal,
+        total: grandTotal,
+      });
 
       const finalSummary = buildOrderSummary(res.orderCode);
       setPlacedOrder({
@@ -360,6 +403,25 @@ export function CartDrawer({
         paymentMethod,
         summaryText: finalSummary,
         whatsappUrl: `https://wa.me/${waNumber}?text=${encodeURIComponent(finalSummary)}`,
+        invoice: {
+          orderCode: res.orderCode,
+          customerName: cleanName,
+          phone: cleanPhone,
+          customerEmail: cleanEmail || undefined,
+          address: cleanAddress,
+          deliveryZone: zone,
+          paymentMethod,
+          bkashTrxId: cleanTrx || undefined,
+          couponCode: cleanCoupon || undefined,
+          discountAmount: couponDiscount,
+          items: orderItemsPayload,
+          subtotal,
+          deliveryCharge: deliveryFee,
+          total: grandTotal,
+          status: 'new',
+          note: cleanNote || undefined,
+          createdAtText: new Date(createdAtIso).toLocaleDateString('bn-BD'),
+        },
       });
       setAppliedCoupon(null);
       setCouponInput('');
@@ -377,6 +439,7 @@ export function CartDrawer({
   };
 
   const handleClose = () => {
+    setInvoiceOpen(false);
     if (placedOrder) setPlacedOrder(null);
     onClose();
   };
@@ -447,6 +510,15 @@ export function CartDrawer({
               </div>
 
               <div className="space-y-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceOpen(true)}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[var(--gold)] text-[#14231e] hover:brightness-95 rounded-[2px] font-semibold text-sm transition cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  অটো-ইনভয়েস / চালান দেখুন
+                </button>
+
                 {onOpenTracking && (
                   <button
                     type="button"
@@ -456,7 +528,7 @@ export function CartDrawer({
                       onClose();
                       onOpenTracking(code);
                     }}
-                    className="w-full py-2.5 px-4 bg-[var(--gold)] text-[#14231e] hover:brightness-95 rounded-[2px] font-semibold text-sm transition cursor-pointer"
+                    className="w-full py-2.5 px-4 bg-[var(--bg)] border border-[var(--gold)] text-[var(--ink)] hover:bg-[var(--gold)]/10 rounded-[2px] font-medium text-sm transition cursor-pointer"
                   >
                     অর্ডারের অবস্থা ট্র্যাক করুন
                   </button>
@@ -719,7 +791,7 @@ export function CartDrawer({
               {/* Payment Method */}
               <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
                 <p className="text-xs font-medium text-[var(--muted)]">পেমেন্টের মাধ্যম</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('cod')}
@@ -752,6 +824,17 @@ export function CartDrawer({
                     }`}
                   >
                     নগদ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('card')}
+                    className={`py-2 px-2 text-xs border rounded-[2px] font-medium cursor-pointer transition-colors ${
+                      paymentMethod === 'card'
+                        ? 'border-[var(--gold)] bg-[#1b4673] text-white'
+                        : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)]'
+                    }`}
+                  >
+                    কার্ড / ব্যাংক
                   </button>
                 </div>
 
@@ -787,6 +870,22 @@ export function CartDrawer({
                     />
                   </div>
                 )}
+
+                {paymentMethod === 'card' && (
+                  <div className="p-3 bg-[var(--surface-subtle)] border border-[var(--line)] text-xs space-y-2">
+                    <p className="text-[var(--ink)] font-medium">কার্ড ও ব্যাংক পেমেন্ট নির্দেশনা</p>
+                    <p className="text-[11px] text-[var(--muted)] leading-relaxed">
+                      অর্ডার কনফার্ম করার পর আমাদের প্রতিনিধি কল/WhatsApp-এ আপনার সাথে ব্যাংক বা অনলাইন কার্ড পেমেন্ট লিঙ্ক শেয়ার করবেন। ব্যাংক/কার্ড ট্রান্সফার করে থাকলে রেফারেন্স নম্বর নিচে দিতে পারেন।
+                    </p>
+                    <input
+                      type="text"
+                      placeholder="ব্যাংক / কার্ড রেফারেন্স নম্বর (ঐচ্ছিক)"
+                      value={bkashTrxId}
+                      onChange={(e) => setBkashTrxId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-[var(--surface)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Order Info */}
@@ -811,6 +910,13 @@ export function CartDrawer({
                   placeholder="মোবাইল নম্বর *"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-[var(--bg)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
+                />
+                <input
+                  type="email"
+                  placeholder="ইমেইল (অটো-ইনভয়েস ও আপডেটের জন্য, ঐচ্ছিক)"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-[var(--bg)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
                 />
                 <textarea
@@ -911,9 +1017,29 @@ export function CartDrawer({
                 কল করুন
               </a>
             </div>
+            {onOpenPolicy && (
+              <p className="text-[11px] text-center text-[var(--muted)] pt-0.5">
+                অর্ডার কনফার্ম করলে{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy('return')}
+                  className="underline hover:text-[var(--gold-ink)] cursor-pointer"
+                >
+                  রিটার্ন ও ডেলিভারি শর্তাবলী
+                </button>{' '}
+                প্রযোজ্য হবে।
+              </p>
+            )}
           </div>
         )}
       </div>
+
+      <InvoiceModal
+        invoice={invoiceOpen && placedOrder ? placedOrder.invoice : null}
+        siteContent={siteContent}
+        siteInfo={siteInfo}
+        onClose={() => setInvoiceOpen(false)}
+      />
     </div>
   );
 }

@@ -35,6 +35,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { NewsEventsSection } from './components/NewsEventsSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
+import { PolicyModal, type PolicyTab } from './components/PolicyModal';
 import { PublicationHeritageStrip } from './components/PublicationHeritageStrip';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { StoreFooter } from './components/StoreFooter';
@@ -47,6 +48,7 @@ import {
   fetchAllNewsEventsForAdmin,
   fetchAllWritersForAdmin,
   fetchApprovedReviews,
+  fetchPublishedBookQuestions,
   fetchPublicBanners,
   fetchPublicBooks,
   fetchPublicCombos,
@@ -59,7 +61,7 @@ import {
   toggleUserBookmark,
 } from './lib/catalogService';
 import { DEFAULT_SITE_CONTENT, mergeSiteContent } from './lib/defaultSiteContent';
-import { formatBDT, parsePriceNumber, toBengaliDigits } from './lib/price';
+import { formatBDT, getDiscountPercent, parsePriceNumber, toBengaliDigits } from './lib/price';
 import { SITE_ORIGIN, updateDocumentSeo } from './lib/seo';
 import {
   getBookIdFromLocation,
@@ -79,6 +81,7 @@ import {
 } from './lib/seedData';
 import type {
   Book,
+  BookQuestion,
   Bookmark,
   Combo,
   HeroBanner,
@@ -226,6 +229,7 @@ export default function App() {
   const [books, setBooks] = useState<Book[]>(STARTER_BOOKS);
   const [combos, setCombos] = useState<Combo[]>(STARTER_COMBOS);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [bookQuestions, setBookQuestions] = useState<BookQuestion[]>([]);
   const [newsEvents, setNewsEvents] = useState<NewsEvent[]>(STARTER_NEWS_EVENTS);
   const [heroBanners, setHeroBanners] = useState<HeroBanner[]>([]);
   const [storefrontConfig, setStorefrontConfig] =
@@ -256,6 +260,10 @@ export default function App() {
 
   const [activeCategory, setActiveCategory] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('default');
+  const [bindingFilter, setBindingFilter] = useState<'all' | 'hardcover' | 'paperback'>('all');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [discountOnly, setDiscountOnly] = useState(false);
+  const [publisherPickOnly, setPublisherPickOnly] = useState(false);
 
   const [cartItems, setCartItems] = useState<CartItem[]>(loadStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
@@ -270,6 +278,8 @@ export default function App() {
   const [manuscriptOpen, setManuscriptOpen] = useState(false);
   const [orderTrackOpen, setOrderTrackOpen] = useState(false);
   const [orderTrackCode, setOrderTrackCode] = useState('');
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [policyTab, setPolicyTab] = useState<PolicyTab>('return');
   const [showAllCatalogBooks, setShowAllCatalogBooks] = useState(false);
 
   const [selectedWriterId, setSelectedWriterId] = useState<string | null>(() =>
@@ -357,6 +367,7 @@ export default function App() {
         fetchedBooks,
         fetchedCombos,
         fetchedReviews,
+        fetchedQuestions,
         fetchedNews,
         fetchedBanners,
         fetchedStorefront,
@@ -367,6 +378,7 @@ export default function App() {
         isStaff ? fetchAllBooksForAdmin() : fetchPublicBooks(),
         (isStaff ? fetchAllCombosForAdmin() : fetchPublicCombos()).catch(() => [] as Combo[]),
         fetchApprovedReviews().catch(() => [] as Review[]),
+        fetchPublishedBookQuestions().catch(() => [] as BookQuestion[]),
         (isStaff ? fetchAllNewsEventsForAdmin() : fetchPublicNewsEvents()).catch(
           () => [] as NewsEvent[],
         ),
@@ -384,6 +396,7 @@ export default function App() {
       setBooks(liveExists ? fetchedBooks : STARTER_BOOKS);
       setCombos(liveExists ? fetchedCombos : STARTER_COMBOS);
       setReviews(fetchedReviews);
+      setBookQuestions(fetchedQuestions);
       setNewsEvents(fetchedNews.length > 0 ? fetchedNews : STARTER_NEWS_EVENTS);
       setHeroBanners(fetchedBanners);
       setStorefrontConfig(
@@ -425,6 +438,7 @@ export default function App() {
       setBooks(STARTER_BOOKS);
       setCombos(STARTER_COMBOS);
       setReviews([]);
+      setBookQuestions([]);
       setNewsEvents(STARTER_NEWS_EVENTS);
       setHeroBanners([]);
       setStorefrontConfig(DEFAULT_STOREFRONT_CONFIG);
@@ -627,6 +641,10 @@ export default function App() {
     ];
   }, [publicBooks, allCatLabel]);
 
+  const publisherPickBooks = useMemo(
+    () => publicBooks.filter((b) => b.isPublisherPick),
+    [publicBooks],
+  );
   const bestsellerBooks = useMemo(
     () => publicBooks.filter((b) => b.isBestseller),
     [publicBooks],
@@ -644,11 +662,21 @@ export default function App() {
     const q = search.trim().toLowerCase();
     const list = publicBooks.filter((b) => {
       if (wishlistFilterActive && !wishlistSet.has(b.id)) return false;
+      if (inStockOnly && b.inStock === false) return false;
+      if (discountOnly && getDiscountPercent(b.price, b.originalPrice) === null) return false;
+      if (publisherPickOnly && !b.isPublisherPick) return false;
+      if (bindingFilter !== 'all') {
+        const bind = (b.binding ?? '').toLowerCase();
+        if (bindingFilter === 'hardcover' && !/হার্ড|hard|বোর্ড|board/i.test(bind)) return false;
+        if (bindingFilter === 'paperback' && !/পেপার|paper|soft/i.test(bind)) return false;
+      }
       const matchesCat = effectiveCategory === allCatLabel || b.type === effectiveCategory;
       if (!matchesCat) return false;
       if (!q) return true;
       const wName = writerById.get(b.writerId)?.name ?? '';
-      return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type}`.toLowerCase().includes(q);
+      return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type} ${b.isbn ?? ''} ${b.edition ?? ''} ${b.binding ?? ''}`
+        .toLowerCase()
+        .includes(q);
     });
 
     if (sortOrder === 'default') return list;
@@ -664,6 +692,10 @@ export default function App() {
     publicBooks,
     wishlistFilterActive,
     wishlistSet,
+    inStockOnly,
+    discountOnly,
+    publisherPickOnly,
+    bindingFilter,
     effectiveCategory,
     allCatLabel,
     search,
@@ -695,7 +727,9 @@ export default function App() {
     const matchedBooks = publicBooks
       .filter((b) => {
         const wName = writerById.get(b.writerId)?.name ?? '';
-        return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type}`.toLowerCase().includes(q);
+        return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type} ${b.isbn ?? ''} ${b.edition ?? ''} ${b.binding ?? ''}`
+          .toLowerCase()
+          .includes(q);
       })
       .slice(0, 6);
     const matchedWriters = filteredWriters.slice(0, 4);
@@ -964,6 +998,10 @@ export default function App() {
   const isDefaultView =
     !search.trim() &&
     !wishlistFilterActive &&
+    !inStockOnly &&
+    !discountOnly &&
+    !publisherPickOnly &&
+    bindingFilter === 'all' &&
     effectiveCategory === allCatLabel &&
     sortOrder === 'default';
 
@@ -1560,6 +1598,19 @@ export default function App() {
               />
             )}
 
+            {/* Publisher's Own Shelf (বর্ণবীজ প্রকাশনীর নিজস্ব সংগ্রহ) */}
+            {publisherPickBooks.length > 0 && isDefaultView && toggles.showBooksSection && (
+              <section aria-labelledby="publisher-shelf-heading" className="pt-12 sm:pt-14">
+                <SectionHeading
+                  id="publisher-shelf-heading"
+                  title="বর্ণবীজ প্রকাশনীর নিজস্ব সংগ্রহ"
+                />
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
+                  {publisherPickBooks.slice(0, 4).map(renderBookCard)}
+                </div>
+              </section>
+            )}
+
             {/* Bestseller Shelf (when tagged books exist on default view) */}
             {bestsellerBooks.length > 0 && isDefaultView && toggles.showBooksSection && (
               <section aria-labelledby="bestseller-heading" className="pt-12 sm:pt-14">
@@ -1618,7 +1669,7 @@ export default function App() {
 
                 {/* Quick Category Row */}
                 <div
-                  className="flex flex-wrap items-center gap-2 mb-6 pb-4 border-b border-[var(--line)]"
+                  className="flex flex-wrap items-center gap-2 mb-3 pb-3 border-b border-[var(--line)]"
                   role="group"
                   aria-label="বিভাগ অনুযায়ী ফিল্টার"
                 >
@@ -1668,13 +1719,78 @@ export default function App() {
                       ({toBengaliDigits(wishlistIds.length)})
                     </span>
                   </button>
+                </div>
 
-                  {(search.trim() || wishlistFilterActive || effectiveCategory !== allCatLabel) && (
+                {/* Compact Secondary Attribute Filters: Binding, Stock, Discount, Publisher Shelf */}
+                <div className="flex flex-wrap items-center gap-2 mb-6 pb-4 border-b border-[var(--line)] text-xs sm:text-[13px]">
+                  <select
+                    aria-label="বাঁধাই অনুযায়ী ফিল্টার"
+                    value={bindingFilter}
+                    onChange={(e) =>
+                      setBindingFilter(e.target.value as 'all' | 'hardcover' | 'paperback')
+                    }
+                    className="h-8 px-2.5 bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">সব বাঁধাই</option>
+                    <option value="hardcover">হার্ডকভার</option>
+                    <option value="paperback">পেপারব্যাক</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    aria-pressed={inStockOnly}
+                    onClick={() => setInStockOnly((prev) => !prev)}
+                    className={`h-8 px-3 border rounded-[2px] transition-colors cursor-pointer whitespace-nowrap ${
+                      inStockOnly
+                        ? 'bg-[var(--deep)] text-white border-[var(--deep)]'
+                        : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                    }`}
+                  >
+                    স্টকে আছে
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={discountOnly}
+                    onClick={() => setDiscountOnly((prev) => !prev)}
+                    className={`h-8 px-3 border rounded-[2px] transition-colors cursor-pointer whitespace-nowrap ${
+                      discountOnly
+                        ? 'bg-[var(--deep)] text-white border-[var(--deep)]'
+                        : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                    }`}
+                  >
+                    ছাড়ের বই
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={publisherPickOnly}
+                    onClick={() => setPublisherPickOnly((prev) => !prev)}
+                    className={`h-8 px-3 border rounded-[2px] transition-colors cursor-pointer whitespace-nowrap ${
+                      publisherPickOnly
+                        ? 'bg-[var(--deep)] text-white border-[var(--deep)]'
+                        : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                    }`}
+                  >
+                    বর্ণবীজ সংগ্রহ
+                  </button>
+
+                  {(search.trim() ||
+                    wishlistFilterActive ||
+                    inStockOnly ||
+                    discountOnly ||
+                    publisherPickOnly ||
+                    bindingFilter !== 'all' ||
+                    effectiveCategory !== allCatLabel) && (
                     <button
                       type="button"
                       onClick={() => {
                         setSearch('');
                         setWishlistFilterActive(false);
+                        setInStockOnly(false);
+                        setDiscountOnly(false);
+                        setPublisherPickOnly(false);
+                        setBindingFilter('all');
                         setActiveCategory('');
                         setSortOrder('default');
                       }}
@@ -1764,7 +1880,12 @@ export default function App() {
                         onClick={() => {
                           setSearch('');
                           setWishlistFilterActive(false);
+                          setInStockOnly(false);
+                          setDiscountOnly(false);
+                          setPublisherPickOnly(false);
+                          setBindingFilter('all');
                           setActiveCategory('');
+                          setSortOrder('default');
                         }}
                         className="px-4 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] hover:bg-[var(--gold)]/10 cursor-pointer"
                       >
@@ -2040,6 +2161,10 @@ export default function App() {
           setOrderTrackCode('');
           setOrderTrackOpen(true);
         }}
+        onOpenPolicy={(tab) => {
+          setPolicyTab(tab);
+          setPolicyOpen(true);
+        }}
       />
 
       {/* Offline / Online Network Status Indicator */}
@@ -2098,6 +2223,7 @@ export default function App() {
         combos={publicCombos}
         writerNameById={writerNameById}
         siteInfo={siteInfo}
+        siteContent={siteContent}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
@@ -2106,12 +2232,26 @@ export default function App() {
           setOrderTrackCode(code);
           setOrderTrackOpen(true);
         }}
+        onOpenPolicy={(tab) => {
+          setPolicyTab(tab);
+          setPolicyOpen(true);
+        }}
       />
 
       <OrderTrackingModal
         open={orderTrackOpen}
         initialOrderCode={orderTrackCode}
+        siteContent={siteContent}
+        siteInfo={siteInfo}
         onClose={() => setOrderTrackOpen(false)}
+      />
+
+      <PolicyModal
+        open={policyOpen}
+        initialTab={policyTab}
+        siteContent={siteContent}
+        siteInfo={siteInfo}
+        onClose={() => setPolicyOpen(false)}
       />
 
       <BookDetailModal
@@ -2120,6 +2260,7 @@ export default function App() {
         allBooks={publicBooks}
         content={siteContent}
         reviews={reviews}
+        questions={bookQuestions}
         isSaved={selectedBook ? savedBookIds.has(selectedBook.id) : false}
         isWishlisted={selectedBook ? wishlistSet.has(selectedBook.id) : false}
         isAdmin={isStaff}
@@ -2149,6 +2290,9 @@ export default function App() {
         user={user}
         role={role}
         content={siteContent}
+        siteInfo={siteInfo}
+        books={publicBooks}
+        wishlistIds={wishlistIds}
         isPrimaryAdmin={isPrimaryAdmin}
         signingIn={signingIn}
         authError={authError}
@@ -2164,6 +2308,11 @@ export default function App() {
           if (found) openBookDetail(found);
         }}
         onRemoveBookmark={handleRemoveBookmark}
+        onToggleWishlist={toggleWishlist}
+        onOpenTracking={(code) => {
+          setOrderTrackCode(code);
+          setOrderTrackOpen(true);
+        }}
       />
 
       <AdminStudioModal

@@ -192,6 +192,12 @@
           "maxItems": 4,
           "description": "Optional up to 4 sample page images for the Look Inside image viewer."
         },
+        "samplePdfUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^(https://.*|http://.*|)$",
+          "description": "Optional PDF URL for embedded Look Inside preview."
+        },
         "binding": {
           "type": "string",
           "maxLength": 60,
@@ -218,6 +224,10 @@
         "isPreOrder": {
           "type": "boolean",
           "description": "Optional badge and shelf flag for pre-order books."
+        },
+        "isPublisherPick": {
+          "type": "boolean",
+          "description": "Optional signature shelf tag for Bornobeej Prakashani curated collection."
         },
         "isPublic": {
           "type": "boolean",
@@ -530,20 +540,23 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Direct website customer order with COD, bKash, or Nagad details and status tracking.",
+      "description": "Direct website customer order with COD, bKash, Nagad, or Card details, courier tracking, and status updates.",
       "type": "object",
       "properties": {
         "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 120 },
         "address": { "type": "string", "minLength": 3, "maxLength": 400 },
         "deliveryZone": { "type": "string", "enum": ["dhaka", "outside", "pickup"] },
         "deliveryCharge": { "type": "integer", "minimum": 0, "maximum": 5000 },
-        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad"] },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad", "card"] },
         "bkashTrxId": { "type": "string", "maxLength": 40 },
         "couponCode": { "type": "string", "maxLength": 32 },
         "discountAmount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "note": { "type": "string", "maxLength": 500 },
+        "courierName": { "type": "string", "maxLength": 60 },
+        "courierTrackingCode": { "type": "string", "maxLength": 60 },
         "items": { "type": "array", "maxItems": 25 },
         "subtotal": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "total": { "type": "integer", "minimum": 0, "maximum": 1005000 },
@@ -617,9 +630,11 @@
         "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
         "status": { "type": "string", "enum": ["new", "confirmed", "shipped", "done", "cancelled"] },
         "deliveryZone": { "type": "string", "enum": ["dhaka", "outside", "pickup"] },
-        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad"] },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad", "card"] },
         "total": { "type": "integer", "minimum": 0, "maximum": 1005000 },
         "itemCount": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "courierName": { "type": "string", "maxLength": 60 },
+        "courierTrackingCode": { "type": "string", "maxLength": 60 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -641,6 +656,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["code", "discountType", "discountValue", "minSubtotal", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BookQuestion": {
+      "title": "BookQuestion",
+      "description": "Reader question on a book with staff-moderated public Q&A answer.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "askerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "question": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "answer": { "type": "string", "maxLength": 1200 },
+        "answeredAt": { "type": "string", "format": "date-time" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "askerName", "question", "published", "createdAt"]
     }
   },
   "firestore": {
@@ -703,6 +734,10 @@
     "/coupons/{couponId}": {
       "schema": { "$ref": "#/entities/Coupon" },
       "description": "Promotional discount codes keyed by uppercase code; single-doc active lookup for checkout, staff list, admin write."
+    },
+    "/bookQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/BookQuestion" },
+      "description": "Publicly submittable reader questions per book (published=false); only published Q&As readable publicly; answered and moderated by staff."
     }
   }
 }

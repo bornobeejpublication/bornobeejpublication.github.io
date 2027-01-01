@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   FileText,
   Image as ImageIcon,
   Minus,
@@ -20,6 +21,29 @@ interface LookInsideModalProps {
   onAddToCart?: (book: Book) => void;
 }
 
+function getSafePdfPreviewInfo(rawUrl?: string): { safeUrl: string; embedUrl: string } | null {
+  const trimmed = rawUrl?.trim() ?? '';
+  if (!trimmed || !/^https?:\/\/\S+$/i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (parsed.hostname.includes('drive.google.com')) {
+      const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const idParam = parsed.searchParams.get('id');
+      const fileId = fileMatch?.[1] || (idParam && /^[a-zA-Z0-9_-]+$/.test(idParam) ? idParam : '');
+      if (fileId) {
+        return {
+          safeUrl: trimmed,
+          embedUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+        };
+      }
+    }
+    return { safeUrl: trimmed, embedUrl: trimmed };
+  } catch {
+    return null;
+  }
+}
+
 export function LookInsideModal({
   book,
   writerName,
@@ -27,18 +51,20 @@ export function LookInsideModal({
   onAddToCart,
 }: LookInsideModalProps) {
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
-  const [viewMode, setViewMode] = useState<'pages' | 'text'>('pages');
+  const [viewMode, setViewMode] = useState<'pages' | 'pdf' | 'text'>('pages');
   const [pageIndex, setPageIndex] = useState(0);
 
   const pages = (book?.samplePages ?? []).filter((url) => Boolean(url?.trim()));
+  const pdfInfo = getSafePdfPreviewInfo(book?.samplePdfUrl);
   const excerpt = book?.sampleExcerpt?.trim() ?? '';
   const hasPages = pages.length > 0;
+  const hasPdf = Boolean(pdfInfo);
   const hasText = excerpt.length > 0;
 
   useEffect(() => {
     if (!book) return;
     setPageIndex(0);
-    setViewMode(hasPages ? 'pages' : 'text');
+    setViewMode(hasPages ? 'pages' : hasPdf ? 'pdf' : 'text');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -49,11 +75,24 @@ export function LookInsideModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [book, hasPages, onClose]);
+  }, [book, hasPages, hasPdf, onClose]);
 
-  if (!book || (!hasPages && !hasText)) return null;
+  if (!book || (!hasPages && !hasText && !hasPdf)) return null;
 
-  const activeMode = viewMode === 'pages' && hasPages ? 'pages' : hasText ? 'text' : 'pages';
+  const activeMode: 'pages' | 'pdf' | 'text' =
+    viewMode === 'pages' && hasPages
+      ? 'pages'
+      : viewMode === 'pdf' && hasPdf
+        ? 'pdf'
+        : viewMode === 'text' && hasText
+          ? 'text'
+          : hasPages
+            ? 'pages'
+            : hasPdf
+              ? 'pdf'
+              : 'text';
+
+  const modeCount = Number(hasPages) + Number(hasPdf) + Number(hasText);
 
   const textSizeClass =
     fontScale === 'sm'
@@ -91,32 +130,50 @@ export function LookInsideModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {hasPages && hasText && (
+            {modeCount > 1 && (
               <div className="inline-flex border border-[var(--line)] rounded-[2px] overflow-hidden bg-[var(--bg)]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('pages')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
-                    activeMode === 'pages'
-                      ? 'bg-[var(--deep)] text-white'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  পাতা ({toBengaliDigits(pages.length)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('text')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
-                    activeMode === 'text'
-                      ? 'bg-[var(--deep)] text-white'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  পাঠাংশ
-                </button>
+                {hasPages && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('pages')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                      activeMode === 'pages'
+                        ? 'bg-[var(--deep)] text-white'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    পাতা ({toBengaliDigits(pages.length)})
+                  </button>
+                )}
+                {hasPdf && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('pdf')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                      activeMode === 'pdf'
+                        ? 'bg-[var(--deep)] text-white'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    PDF প্রিভিউ
+                  </button>
+                )}
+                {hasText && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('text')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                      activeMode === 'text'
+                        ? 'bg-[var(--deep)] text-white'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    পাঠাংশ
+                  </button>
+                )}
               </div>
             )}
 
@@ -215,6 +272,31 @@ export function LookInsideModal({
                   ))}
                 </div>
               )}
+            </div>
+          ) : activeMode === 'pdf' && pdfInfo ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+                <span>প্রথম কয়েক পাতার PDF প্রিভিউ</span>
+                <a
+                  href={pdfInfo.safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[var(--gold-ink)] hover:underline font-medium"
+                >
+                  নতুন ট্যাবে PDF খুলুন
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+              <iframe
+                src={pdfInfo.embedUrl}
+                title={`${book.title} — PDF প্রিভিউ`}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="w-full h-[58vh] bg-white border border-[var(--line)]"
+              />
+              <p className="text-[11px] text-[var(--muted)] text-center">
+                ব্রাউজারে প্রিভিউ না দেখালে উপরের “নতুন ট্যাবে PDF খুলুন” লিঙ্কে ক্লিক করুন।
+              </p>
             </div>
           ) : (
             <div className="max-w-[56ch] mx-auto">

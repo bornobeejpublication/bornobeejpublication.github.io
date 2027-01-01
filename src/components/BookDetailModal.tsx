@@ -6,6 +6,7 @@ import {
   BookOpen,
   Check,
   ExternalLink,
+  HelpCircle,
   Heart,
   Link2,
   MessageCircle,
@@ -16,8 +17,15 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { LIMITS, type Book, type Review, type SiteContent, type Writer } from '../types';
-import { submitBookRequest, submitReview } from '../lib/catalogService';
+import {
+  LIMITS,
+  type Book,
+  type BookQuestion,
+  type Review,
+  type SiteContent,
+  type Writer,
+} from '../types';
+import { submitBookQuestion, submitBookRequest, submitReview } from '../lib/catalogService';
 import { formatBDT, getDiscountPercent, parsePriceNumber, toBengaliDigits } from '../lib/price';
 import { getBookShareUrl } from '../lib/writerUrl';
 import { BookCover } from './BookCover';
@@ -28,6 +36,7 @@ interface BookDetailModalProps {
   allBooks?: Book[];
   content: SiteContent;
   reviews: Review[];
+  questions?: BookQuestion[];
   isSaved: boolean;
   isWishlisted?: boolean;
   isAdmin: boolean;
@@ -49,6 +58,7 @@ export function BookDetailModal({
   allBooks = [],
   content,
   reviews,
+  questions = [],
   isSaved,
   isWishlisted = false,
   isAdmin,
@@ -72,6 +82,11 @@ export function BookDetailModal({
     null,
   );
 
+  const [askerName, setAskerName] = useState('');
+  const [questionText, setQuestionText] = useState('');
+  const [qaBusy, setQaBusy] = useState(false);
+  const [qaNotice, setQaNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   const [reqOpen, setReqOpen] = useState(false);
   const [reqName, setReqName] = useState('');
   const [reqPhone, setReqPhone] = useState('');
@@ -83,6 +98,7 @@ export function BookDetailModal({
   useEffect(() => {
     if (!book) return;
     setReviewNotice(null);
+    setQaNotice(null);
     setReqNotice(null);
     setReqOpen(false);
     setCoverZoomOpen(false);
@@ -120,6 +136,7 @@ export function BookDetailModal({
   ].filter(Boolean);
 
   const bookReviews = reviews.filter((r) => r.bookId === book.id && r.approved);
+  const bookQuestions = questions.filter((q) => q.bookId === book.id && q.published);
   const avgRating =
     bookReviews.length > 0
       ? bookReviews.reduce((sum, r) => sum + r.rating, 0) / bookReviews.length
@@ -149,9 +166,13 @@ export function BookDetailModal({
   const shareUrl = getBookShareUrl(book.id);
   const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
   const waShareUrl = `https://wa.me/?text=${encodeURIComponent(`${book.title} — ${writerName} | ${shareUrl}`)}`;
+  const hasSamplePdf = Boolean(
+    book.samplePdfUrl?.trim() && /^https?:\/\/\S+$/i.test(book.samplePdfUrl.trim()),
+  );
   const hasSampleContent =
     Boolean(book.sampleExcerpt?.trim()) ||
-    Boolean(book.samplePages && book.samplePages.some((p) => Boolean(p?.trim())));
+    Boolean(book.samplePages && book.samplePages.some((p) => Boolean(p?.trim()))) ||
+    hasSamplePdf;
 
   const handleCopyBookLink = async () => {
     const shareUrl = getBookShareUrl(book.id);
@@ -210,6 +231,43 @@ export function BookDetailModal({
       });
     } finally {
       setReviewBusy(false);
+    }
+  };
+
+  const handleQuestionSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (book.isPreview) {
+      setQaNotice({
+        type: 'err',
+        text: 'নমুনা বইয়ে প্রশ্ন সংরক্ষণ করা যায় না। অ্যাডমিন প্যানেল থেকে লাইভ ক্যাটালগ সেভ করুন।',
+      });
+      return;
+    }
+    setQaBusy(true);
+    setQaNotice(null);
+    try {
+      await submitBookQuestion({
+        bookId: book.id,
+        bookTitle: book.title,
+        askerName,
+        question: questionText,
+      });
+      setAskerName('');
+      setQuestionText('');
+      setQaNotice({
+        type: 'ok',
+        text: 'আপনার প্রশ্নটি পাঠানো হয়েছে। প্রকাশনী থেকে উত্তর দেওয়ার পর এখানে প্রকাশিত হবে।',
+      });
+    } catch (err) {
+      setQaNotice({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'প্রশ্ন পাঠাতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      });
+    } finally {
+      setQaBusy(false);
     }
   };
 
@@ -787,6 +845,87 @@ export function BookDetailModal({
               className="px-4 py-1.5 text-xs bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] border border-[var(--gold)] rounded-[2px] cursor-pointer disabled:opacity-60"
             >
               {reviewBusy ? 'পাঠানো হচ্ছে...' : 'রিভিউ জমা দিন'}
+            </button>
+          </form>
+        </section>
+
+        {/* Reader Q&A Section */}
+        <section className="mt-8 pt-6 border-t border-[var(--line)] space-y-5">
+          <div className="flex items-center gap-2">
+            <HelpCircle className="w-5 h-5 text-[var(--gold-ink)]" />
+            <h3 className="font-display text-2xl text-[var(--ink)]">
+              বই নিয়ে পাঠকের প্রশ্নোত্তর ({toBengaliDigits(bookQuestions.length)})
+            </h3>
+          </div>
+
+          {bookQuestions.length > 0 ? (
+            <ul className="divide-y divide-[var(--line)] border-t border-b border-[var(--line)]">
+              {bookQuestions.map((qa) => (
+                <li key={qa.id} className="py-3.5 space-y-2">
+                  <div>
+                    <p className="text-sm font-medium text-[var(--ink)]">
+                      প্রশ্ন: {qa.question}
+                    </p>
+                    <p className="text-[11px] text-[var(--muted)] mt-0.5">— {qa.askerName}</p>
+                  </div>
+                  {qa.answer?.trim() && (
+                    <div className="pl-3.5 border-l-2 border-[var(--gold)] bg-[var(--surface-subtle)] py-2 pr-3 text-sm text-[var(--ink)]/90">
+                      <span className="font-semibold text-[var(--gold-ink)]">প্রকাশনীর উত্তর: </span>
+                      <span>{qa.answer}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--muted)]">
+              এই বই সম্পর্কে এখনো কোনো প্রশ্নোত্তর প্রকাশিত হয়নি। বাঁধাই, সংস্করণ বা বিষয়বস্তু নিয়ে প্রশ্ন থাকলে নিচে জিজ্ঞাসা করুন।
+            </p>
+          )}
+
+          <form
+            onSubmit={handleQuestionSubmit}
+            className="bg-[var(--bg)] border border-[var(--line)] p-4 space-y-3"
+          >
+            <p className="text-xs font-medium text-[var(--ink)]">বই নিয়ে আপনার প্রশ্ন জিজ্ঞাসা করুন</p>
+
+            {qaNotice && (
+              <p
+                className={`text-xs ${
+                  qaNotice.type === 'ok'
+                    ? 'text-[#144734] dark:text-[#8fd1b5]'
+                    : 'text-[#8a2323] dark:text-[#f2a3a3]'
+                }`}
+              >
+                {qaNotice.text}
+              </p>
+            )}
+
+            <input
+              required
+              placeholder="আপনার নাম"
+              maxLength={LIMITS.questionName}
+              value={askerName}
+              onChange={(e) => setAskerName(e.target.value)}
+              className={`${inputClass} sm:max-w-[16rem]`}
+            />
+
+            <textarea
+              required
+              rows={2}
+              placeholder="বইয়ের বিষয়বস্তু, কাগজের মান বা ডেলিভারি নিয়ে প্রশ্ন লিখুন…"
+              maxLength={LIMITS.questionText}
+              value={questionText}
+              onChange={(e) => setQuestionText(e.target.value)}
+              className={inputClass}
+            />
+
+            <button
+              type="submit"
+              disabled={qaBusy}
+              className="px-4 py-1.5 text-xs bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] border border-[var(--gold)] rounded-[2px] cursor-pointer disabled:opacity-60"
+            >
+              {qaBusy ? 'পাঠানো হচ্ছে...' : 'প্রশ্ন পাঠান'}
             </button>
           </form>
         </section>

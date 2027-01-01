@@ -307,7 +307,7 @@ service cloud.firestore {
 
     function isValidBook(data) {
       return data.keys().hasAll(['title', 'writerId', 'type', 'color', 'about', 'note', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'editorName', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'editorName', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'samplePdfUrl', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublisherPick', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.writerId is string && data.writerId.size() >= 1 && data.writerId.size() <= 128 && data.writerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.type is string && data.type.size() >= 1 && data.type.size() <= 50
@@ -332,12 +332,14 @@ service cloud.firestore {
           && (data.samplePages.size() < 3 || isValidImageOrUrl(data.samplePages[2]))
           && (data.samplePages.size() < 4 || isValidImageOrUrl(data.samplePages[3]))
         ))
+        && (!('samplePdfUrl' in data) || isValidUrlOrEmpty(data.samplePdfUrl))
         && (!('binding' in data) || (data.binding is string && data.binding.size() <= 60))
         && (!('edition' in data) || (data.edition is string && data.edition.size() <= 60))
         && (!('paperQuality' in data) || (data.paperQuality is string && data.paperQuality.size() <= 80))
         && (!('isNewRelease' in data) || data.isNewRelease is bool)
         && (!('isBestseller' in data) || data.isBestseller is bool)
         && (!('isPreOrder' in data) || data.isPreOrder is bool)
+        && (!('isPublisherPick' in data) || data.isPublisherPick is bool)
         && data.isPublic is bool
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
         && data.createdAt is timestamp
@@ -424,18 +426,21 @@ service cloud.firestore {
 
     function isValidOrder(data) {
       return data.keys().hasAll(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'items', 'subtotal', 'total', 'status', 'createdAt'])
-        && data.keys().hasOnly(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'couponCode', 'discountAmount', 'note', 'items', 'subtotal', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['orderCode', 'customerName', 'phone', 'customerEmail', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'couponCode', 'discountAmount', 'note', 'courierName', 'courierTrackingCode', 'items', 'subtotal', 'total', 'status', 'createdAt'])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
+        && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120))
         && data.address is string && data.address.size() >= 3 && data.address.size() <= 400
         && data.deliveryZone in ['dhaka', 'outside', 'pickup']
         && data.deliveryCharge is int && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000
-        && data.paymentMethod in ['cod', 'bkash', 'nagad']
+        && data.paymentMethod in ['cod', 'bkash', 'nagad', 'card']
         && (!('bkashTrxId' in data) || (data.bkashTrxId is string && data.bkashTrxId.size() <= 40))
         && (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32))
         && (!('discountAmount' in data) || (data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount <= 1000000))
         && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 60))
+        && (!('courierTrackingCode' in data) || (data.courierTrackingCode is string && data.courierTrackingCode.size() <= 60))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 25 && data.items[0] is map
         && data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 1000000
         && data.total is int && data.total >= 0 && data.total <= 1005000
@@ -445,15 +450,30 @@ service cloud.firestore {
 
     function isValidOrderTracking(data) {
       return data.keys().hasAll(['orderCode', 'status', 'deliveryZone', 'paymentMethod', 'total', 'itemCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['orderCode', 'status', 'deliveryZone', 'paymentMethod', 'total', 'itemCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderCode', 'status', 'deliveryZone', 'paymentMethod', 'total', 'itemCount', 'courierName', 'courierTrackingCode', 'createdAt', 'updatedAt'])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
         && data.status in ['new', 'confirmed', 'shipped', 'done', 'cancelled']
         && data.deliveryZone in ['dhaka', 'outside', 'pickup']
-        && data.paymentMethod in ['cod', 'bkash', 'nagad']
+        && data.paymentMethod in ['cod', 'bkash', 'nagad', 'card']
         && data.total is int && data.total >= 0 && data.total <= 1005000
         && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500
+        && (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 60))
+        && (!('courierTrackingCode' in data) || (data.courierTrackingCode is string && data.courierTrackingCode.size() <= 60))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidBookQuestion(data) {
+      return data.keys().hasAll(['bookId', 'bookTitle', 'askerName', 'question', 'published', 'createdAt'])
+        && data.keys().hasOnly(['bookId', 'bookTitle', 'askerName', 'question', 'answer', 'answeredAt', 'published', 'createdAt'])
+        && isValidId(data.bookId)
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160
+        && data.askerName is string && data.askerName.size() >= 1 && data.askerName.size() <= 100
+        && data.question is string && data.question.size() >= 2 && data.question.size() <= 500
+        && (!('answer' in data) || (data.answer is string && data.answer.size() <= 1200))
+        && (!('answeredAt' in data) || data.answeredAt is timestamp)
+        && data.published is bool
+        && data.createdAt is timestamp;
     }
 
     function isValidCouponCode(code) {
@@ -597,7 +617,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'editorName', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'editorName', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'samplePdfUrl', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublisherPick', 'isPublic', 'updatedAt'])
         && isStaff()
         && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
 
@@ -796,7 +816,7 @@ service cloud.firestore {
       allow delete: if isVerified() && isValidId(manuscriptId) && isStaff();
     }
 
-    // ---- Customer Orders (Public create locked to 'new', Staff read/update status/delete) ----
+    // ---- Customer Orders (Public create locked to 'new', Staff read/update status or courier/delete) ----
     match /orders/{orderId} {
       allow get: if isVerified() && isValidId(orderId) && isStaff();
       allow list: if isVerified() && isStaff();
@@ -804,6 +824,8 @@ service cloud.firestore {
       allow create: if isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().status == 'new'
+        && !('courierName' in incoming())
+        && !('courierTrackingCode' in incoming())
         && incoming().createdAt == request.time;
 
       allow update: if isVerified()
@@ -811,7 +833,7 @@ service cloud.firestore {
         && isValidOrder(incoming())
         && incoming().orderCode == existing().orderCode
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courierName', 'courierTrackingCode'])
         && isStaff();
 
       allow delete: if isVerified() && isValidId(orderId) && isStaff();
@@ -826,6 +848,7 @@ service cloud.firestore {
         && trackingId.matches('^[a-f0-9]{64}$')
         && isValidOrderTracking(incoming())
         && (incoming().status == 'new' || isStaff())
+        && (!('courierName' in incoming()) && !('courierTrackingCode' in incoming()) || isStaff())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -840,7 +863,7 @@ service cloud.firestore {
         && incoming().itemCount == existing().itemCount
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courierName', 'courierTrackingCode', 'updatedAt'])
         && isStaff();
 
       allow delete: if isVerified() && isValidId(trackingId) && isStaff();
@@ -921,6 +944,34 @@ service cloud.firestore {
         && isAdmin();
 
       allow delete: if isVerified() && isValidCouponCode(couponId) && isAdmin();
+    }
+
+    // ---- Reader Book Q&A (Public published read, Public unpublished create, Staff answer/moderate) ----
+    match /bookQuestions/{questionId} {
+      allow get: if isValidId(questionId) && (resource.data.published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+
+      allow create: if isValidId(questionId)
+        && isValidBookQuestion(incoming())
+        && incoming().published == false
+        && !('answer' in incoming())
+        && !('answeredAt' in incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/books/$(incoming().bookId));
+
+      allow update: if isVerified()
+        && isValidId(questionId)
+        && isValidBookQuestion(incoming())
+        && incoming().bookId == existing().bookId
+        && incoming().bookTitle == existing().bookTitle
+        && incoming().askerName == existing().askerName
+        && incoming().question == existing().question
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['answer', 'answeredAt', 'published'])
+        && (!('answeredAt' in incoming()) || incoming().answeredAt == request.time)
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(questionId) && isStaff();
     }
   }
 }

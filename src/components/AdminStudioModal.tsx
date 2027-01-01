@@ -21,6 +21,7 @@ import {
   AccessRoleType,
   ADMIN_EMAIL,
   Book,
+  BookQuestion,
   BookRequest,
   Combo,
   Coupon,
@@ -41,6 +42,7 @@ import {
   bulkUpdateBooks,
   fetchAccessRoles,
   fetchAllBannersForAdmin,
+  fetchAllBookQuestionsForAdmin,
   fetchAllBookRequests,
   fetchAllCombosForAdmin,
   fetchAllCouponsForAdmin,
@@ -79,6 +81,7 @@ export type AdminTab =
   | 'combos'
   | 'coupons'
   | 'reviews'
+  | 'questions'
   | 'requests'
   | 'manuscripts'
   | 'news'
@@ -92,6 +95,7 @@ type InboxSubTab =
   | 'combos'
   | 'coupons'
   | 'reviews'
+  | 'questions'
   | 'requests'
   | 'manuscripts'
   | 'news'
@@ -129,12 +133,14 @@ const emptyBookForm = {
   coverUrl: '',
   sampleExcerpt: '',
   samplePages: [] as string[],
+  samplePdfUrl: '',
   binding: '',
   edition: '',
   paperQuality: '',
   isNewRelease: false,
   isBestseller: false,
   isPreOrder: false,
+  isPublisherPick: false,
   about: '',
   note: '',
   editorName: '',
@@ -197,6 +203,7 @@ export function AdminStudioModal({
   const [accessRoles, setAccessRoles] = useState<AccessRole[]>([]);
   const [adminCombos, setAdminCombos] = useState<Combo[]>([]);
   const [adminReviews, setAdminReviews] = useState<Review[]>([]);
+  const [adminQuestions, setAdminQuestions] = useState<BookQuestion[]>([]);
   const [adminRequests, setAdminRequests] = useState<BookRequest[]>([]);
   const [adminManuscripts, setAdminManuscripts] = useState<Manuscript[]>([]);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
@@ -254,10 +261,11 @@ export function AdminStudioModal({
 
   const newOrdersCount = adminOrders.filter((o) => o.status === 'new').length;
   const pendingReviewsCount = adminReviews.filter((r) => !r.approved).length;
+  const pendingQuestionsCount = adminQuestions.filter((q) => !q.published || !q.answer?.trim()).length;
   const newRequestsCount = adminRequests.filter((r) => r.status === 'new').length;
   const newManuscriptsCount = adminManuscripts.filter((m) => m.status === 'new').length;
   const totalAttentionCount =
-    newOrdersCount + pendingReviewsCount + newRequestsCount + newManuscriptsCount;
+    newOrdersCount + pendingReviewsCount + pendingQuestionsCount + newRequestsCount + newManuscriptsCount;
 
   const salesAnalytics = useMemo(() => {
     const activeOrders = adminOrders.filter((o) => o.status !== 'cancelled');
@@ -305,9 +313,10 @@ export function AdminStudioModal({
   }, [adminOrders]);
 
   const refreshStorefrontExtras = async () => {
-    const [c, r, req, ms, ord, news, bn, cp, sf] = await Promise.all([
+    const [c, r, qa, req, ms, ord, news, bn, cp, sf] = await Promise.all([
       fetchAllCombosForAdmin().catch(() => [] as Combo[]),
       fetchAllReviewsForAdmin().catch(() => [] as Review[]),
+      fetchAllBookQuestionsForAdmin().catch(() => [] as BookQuestion[]),
       fetchAllBookRequests().catch(() => [] as BookRequest[]),
       fetchAllManuscripts().catch(() => [] as Manuscript[]),
       fetchAllOrders().catch(() => [] as Order[]),
@@ -318,6 +327,7 @@ export function AdminStudioModal({
     ]);
     setAdminCombos(c);
     setAdminReviews(r);
+    setAdminQuestions(qa);
     setAdminRequests(req);
     setAdminManuscripts(ms);
     setAdminOrders(ord);
@@ -376,12 +386,14 @@ export function AdminStudioModal({
         coverUrl: initialEditBook.coverUrl ?? '',
         sampleExcerpt: initialEditBook.sampleExcerpt ?? '',
         samplePages: initialEditBook.samplePages ?? [],
+        samplePdfUrl: initialEditBook.samplePdfUrl ?? '',
         binding: initialEditBook.binding ?? '',
         edition: initialEditBook.edition ?? '',
         paperQuality: initialEditBook.paperQuality ?? '',
         isNewRelease: Boolean(initialEditBook.isNewRelease),
         isBestseller: Boolean(initialEditBook.isBestseller),
         isPreOrder: Boolean(initialEditBook.isPreOrder),
+        isPublisherPick: Boolean(initialEditBook.isPublisherPick),
         about: initialEditBook.about,
         note: initialEditBook.note,
         editorName: initialEditBook.editorName ?? '',
@@ -418,6 +430,7 @@ export function AdminStudioModal({
         initialTab === 'combos' ||
         initialTab === 'coupons' ||
         initialTab === 'reviews' ||
+        initialTab === 'questions' ||
         initialTab === 'requests' ||
         initialTab === 'manuscripts' ||
         initialTab === 'news' ||
@@ -535,12 +548,14 @@ export function AdminStudioModal({
         coverUrl: bookForm.coverUrl,
         sampleExcerpt: bookForm.sampleExcerpt,
         samplePages: bookForm.samplePages,
+        samplePdfUrl: bookForm.samplePdfUrl,
         binding: bookForm.binding,
         edition: bookForm.edition,
         paperQuality: bookForm.paperQuality,
         isNewRelease: bookForm.isNewRelease,
         isBestseller: bookForm.isBestseller,
         isPreOrder: bookForm.isPreOrder,
+        isPublisherPick: bookForm.isPublisherPick,
         about: bookForm.about,
         note: bookForm.note,
         editorName: bookForm.editorName,
@@ -1676,6 +1691,26 @@ export function AdminStudioModal({
                             </div>
 
                             <div>
+                              <label htmlFor="book-sample-pdf" className={labelClass}>
+                                একটু পড়ে দেখুন — PDF প্রিভিউ লিঙ্ক (ঐচ্ছিক)
+                              </label>
+                              <input
+                                id="book-sample-pdf"
+                                type="url"
+                                maxLength={LIMITS.readUrl}
+                                placeholder="https://drive.google.com/... বা সরাসরি PDF লিঙ্ক"
+                                value={bookForm.samplePdfUrl}
+                                onChange={(e) =>
+                                  setBookForm({ ...bookForm, samplePdfUrl: e.target.value })
+                                }
+                                className={inputClass}
+                              />
+                              <p className="text-[11px] text-[var(--muted)] mt-1">
+                                Google Drive শেয়ার লিঙ্ক বা যেকোনো HTTPS PDF লিঙ্ক দিলে রিডার সরাসরি প্রিভিউ দেখাবে।
+                              </p>
+                            </div>
+
+                            <div>
                               <label htmlFor="book-url" className={labelClass}>
                                 ব্লগ বা অতিরিক্ত লিঙ্ক
                               </label>
@@ -1725,6 +1760,17 @@ export function AdminStudioModal({
                                   className="accent-[var(--deep)]"
                                 />
                                 <span>প্রি-অর্ডার</span>
+                              </label>
+                              <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={bookForm.isPublisherPick}
+                                  onChange={(e) =>
+                                    setBookForm({ ...bookForm, isPublisherPick: e.target.checked })
+                                  }
+                                  className="accent-[var(--deep)]"
+                                />
+                                <span>বর্ণবীজ সংগ্রহ</span>
                               </label>
                             </div>
                           </div>
@@ -1908,12 +1954,14 @@ export function AdminStudioModal({
                                     coverUrl: b.coverUrl ?? '',
                                     sampleExcerpt: b.sampleExcerpt ?? '',
                                     samplePages: b.samplePages ?? [],
+                                    samplePdfUrl: b.samplePdfUrl ?? '',
                                     binding: b.binding ?? '',
                                     edition: b.edition ?? '',
                                     paperQuality: b.paperQuality ?? '',
                                     isNewRelease: Boolean(b.isNewRelease),
                                     isBestseller: Boolean(b.isBestseller),
                                     isPreOrder: Boolean(b.isPreOrder),
+                                    isPublisherPick: Boolean(b.isPublisherPick),
                                     about: b.about,
                                     note: b.note,
                                     editorName: b.editorName ?? '',
@@ -2248,6 +2296,7 @@ export function AdminStudioModal({
                       { key: 'news', label: 'খবর ও ইভেন্ট', count: adminNews.length },
                       { key: 'banners', label: 'ব্যানার ও ঘোষণা', count: adminBanners.length },
                       { key: 'reviews', label: 'রিভিউ', count: adminReviews.length },
+                      { key: 'questions', label: 'প্রশ্নোত্তর', count: adminQuestions.length },
                       { key: 'requests', label: 'অনুরোধ', count: adminRequests.length },
                       { key: 'manuscripts', label: 'পাণ্ডুলিপি', count: adminManuscripts.length },
                     ] as Array<{ key: InboxSubTab; label: string; count: number }>
@@ -2297,6 +2346,7 @@ export function AdminStudioModal({
                     books={books}
                     combos={adminCombos}
                     reviews={adminReviews}
+                    questions={adminQuestions}
                     requests={adminRequests}
                     manuscripts={adminManuscripts}
                     onNotice={setNotice}

@@ -37,7 +37,9 @@ export function BookCard({
       ? { label: 'বেস্টসেলার', cls: 'bg-[#b3892a] text-[#fdfaf2] border-[#f4e2b0]/50' }
       : book.isNewRelease
         ? { label: 'নতুন প্রকাশ', cls: 'bg-[#174236] text-[#f4f1ea] border-[#d9a93a]/50' }
-        : null;
+        : book.isPublisherPick
+          ? { label: 'বর্ণবীজ সংগ্রহ', cls: 'bg-[#22463a] text-[#f5efe0] border-[#d9a93a]/50' }
+          : null;
 
   return (
     <article className="group h-full flex flex-col">

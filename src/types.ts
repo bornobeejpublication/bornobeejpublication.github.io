@@ -43,6 +43,11 @@ export const LIMITS = {
   orderCode: 32,
   orderAddress: 400,
   orderBkashTrx: 40,
+  orderCourierName: 60,
+  orderCourierCode: 60,
+  questionName: 100,
+  questionText: 500,
+  questionAnswer: 1200,
   couponCode: 24,
   couponDesc: 160,
   newsTitle: 160,
@@ -151,12 +156,14 @@ export interface Book {
   coverUrl?: string;
   sampleExcerpt?: string;
   samplePages?: string[];
+  samplePdfUrl?: string;
   binding?: string;
   edition?: string;
   paperQuality?: string;
   isNewRelease?: boolean;
   isBestseller?: boolean;
   isPreOrder?: boolean;
+  isPublisherPick?: boolean;
   isPublic: boolean;
   createdBy: string;
   createdAt?: unknown;
@@ -205,7 +212,7 @@ export interface BookRequest {
 }
 
 export type DeliveryZone = 'dhaka' | 'outside' | 'pickup';
-export type PaymentMethod = 'cod' | 'bkash' | 'nagad';
+export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
 
 export interface OrderItem {
@@ -221,6 +228,7 @@ export interface Order {
   orderCode: string;
   customerName: string;
   phone: string;
+  customerEmail?: string;
   address: string;
   deliveryZone: DeliveryZone;
   deliveryCharge: number;
@@ -229,6 +237,8 @@ export interface Order {
   couponCode?: string;
   discountAmount?: number;
   note?: string;
+  courierName?: string;
+  courierTrackingCode?: string;
   items: OrderItem[];
   subtotal: number;
   total: number;
@@ -259,8 +269,22 @@ export interface OrderTracking {
   paymentMethod: PaymentMethod;
   total: number;
   itemCount: number;
+  courierName?: string;
+  courierTrackingCode?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface BookQuestion {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  askerName: string;
+  question: string;
+  answer?: string;
+  answeredAt?: unknown;
+  published: boolean;
+  createdAt?: unknown;
 }
 
 export type NewsCategory = 'bookfair' | 'launch' | 'news' | 'event';

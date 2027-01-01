@@ -19,6 +19,7 @@ import {
   ASSET_OR_IMAGE_PATTERN,
   Book,
   Bookmark,
+  BookQuestion,
   BookRequest,
   BookRequestStatus,
   BookRequestType,
@@ -361,12 +362,14 @@ export interface BookInput {
   coverUrl?: string;
   sampleExcerpt?: string;
   samplePages?: string[];
+  samplePdfUrl?: string;
   binding?: string;
   edition?: string;
   paperQuality?: string;
   isNewRelease?: boolean;
   isBestseller?: boolean;
   isPreOrder?: boolean;
+  isPublisherPick?: boolean;
   isPublic: boolean;
 }
 
@@ -394,12 +397,14 @@ export async function saveBook(input: BookInput): Promise<string> {
     .map((url) => validateImageUrl(url))
     .filter((url) => url.length > 0)
     .slice(0, 4);
+  const samplePdfUrl = validateUrl(input.samplePdfUrl ?? '');
   const binding = clamp(input.binding ?? '', LIMITS.bookBinding);
   const edition = clamp(input.edition ?? '', LIMITS.bookEdition);
   const paperQuality = clamp(input.paperQuality ?? '', LIMITS.bookPaperQuality);
   const isNewRelease = Boolean(input.isNewRelease);
   const isBestseller = Boolean(input.isBestseller);
   const isPreOrder = Boolean(input.isPreOrder);
+  const isPublisherPick = Boolean(input.isPublisherPick);
 
   if (!title) throw new Error('বইয়ের নাম লিখুন।');
   if (!writerId || !ID_PATTERN.test(writerId)) throw new Error('একজন লেখক নির্বাচন করুন।');
@@ -431,12 +436,14 @@ export async function saveBook(input: BookInput): Promise<string> {
     coverUrl,
     sampleExcerpt,
     samplePages,
+    samplePdfUrl,
     binding,
     edition,
     paperQuality,
     isNewRelease,
     isBestseller,
     isPreOrder,
+    isPublisherPick,
     isPublic: Boolean(input.isPublic),
   };
 
@@ -1227,6 +1234,7 @@ export async function computeOrderTrackingId(orderCode: string, phone: string): 
 export async function submitOrder(input: {
   customerName: string;
   phone: string;
+  customerEmail?: string;
   address: string;
   deliveryZone: DeliveryZone;
   deliveryCharge: number;
@@ -1241,6 +1249,7 @@ export async function submitOrder(input: {
 }): Promise<{ id: string; orderCode: string }> {
   const customerName = clamp(input.customerName, LIMITS.writerName);
   const phone = clamp(input.phone, LIMITS.requestPhone);
+  const customerEmail = clamp(input.customerEmail ?? '', LIMITS.siteEmail);
   const address = clamp(input.address, LIMITS.orderAddress);
   const bkashTrxId = clamp(input.bkashTrxId ?? '', LIMITS.orderBkashTrx);
   const couponCode = clamp((input.couponCode ?? '').toUpperCase(), LIMITS.orderCode);
@@ -1274,6 +1283,7 @@ export async function submitOrder(input: {
       orderCode,
       customerName,
       phone,
+      customerEmail,
       address,
       deliveryZone: input.deliveryZone,
       deliveryCharge,
@@ -1361,12 +1371,60 @@ export async function updateOrderStatus(order: Order, status: OrderStatus): Prom
           paymentMethod: order.paymentMethod,
           total: order.total,
           itemCount: Math.max(1, Math.min(500, itemCount)),
+          ...(order.courierName ? { courierName: order.courierName } : {}),
+          ...(order.courierTrackingCode ? { courierTrackingCode: order.courierTrackingCode } : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
     } catch {
       // Tracking mirror sync failure shouldn't block staff status update
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateOrderCourier(
+  order: Order,
+  courierNameInput: string,
+  courierTrackingCodeInput: string,
+): Promise<void> {
+  const courierName = clamp(courierNameInput, LIMITS.orderCourierName);
+  const courierTrackingCode = clamp(courierTrackingCodeInput, LIMITS.orderCourierCode);
+  const path = `orders/${order.id}`;
+  try {
+    await updateDoc(doc(db, 'orders', order.id), {
+      courierName,
+      courierTrackingCode,
+    });
+    try {
+      const trackingId = await computeOrderTrackingId(order.orderCode, order.phone);
+      const trackingRef = doc(db, 'orderTracking', trackingId);
+      const existingTracking = await getDoc(trackingRef);
+      if (existingTracking.exists()) {
+        await updateDoc(trackingRef, {
+          courierName,
+          courierTrackingCode,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const itemCount = order.items.reduce((sum, entry) => sum + (entry.qty || 1), 0);
+        await setDoc(trackingRef, {
+          orderCode: order.orderCode,
+          status: order.status,
+          deliveryZone: order.deliveryZone,
+          paymentMethod: order.paymentMethod,
+          total: order.total,
+          itemCount: Math.max(1, Math.min(500, itemCount)),
+          courierName,
+          courierTrackingCode,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Tracking mirror sync failure shouldn't block courier save
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -1747,6 +1805,91 @@ export async function removeCoupon(couponCode: string): Promise<void> {
   const path = `coupons/${code}`;
   try {
     await deleteDoc(doc(db, 'coupons', code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---- Reader Book Q&A ----
+export async function fetchPublishedBookQuestions(): Promise<BookQuestion[]> {
+  const path = 'bookQuestions';
+  try {
+    const q = query(collection(db, path), where('published', '==', true), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BookQuestion, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllBookQuestionsForAdmin(): Promise<BookQuestion[]> {
+  const path = 'bookQuestions';
+  try {
+    const q = query(collection(db, path), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BookQuestion, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitBookQuestion(input: {
+  bookId: string;
+  bookTitle: string;
+  askerName: string;
+  question: string;
+}): Promise<string> {
+  const askerName = clamp(input.askerName, LIMITS.questionName);
+  const question = clamp(input.question, LIMITS.questionText);
+  if (!ID_PATTERN.test(input.bookId)) throw new Error('অবৈধ বইয়ের তথ্য।');
+  if (!askerName) throw new Error('আপনার নাম লিখুন।');
+  if (question.length < 2) throw new Error('আপনার প্রশ্নটি লিখুন।');
+
+  const id = makeSafeId('qa');
+  const path = `bookQuestions/${id}`;
+  try {
+    await setDoc(doc(db, 'bookQuestions', id), {
+      bookId: input.bookId,
+      bookTitle: clamp(input.bookTitle, LIMITS.bookTitle),
+      askerName,
+      question,
+      published: false,
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function answerBookQuestion(
+  questionId: string,
+  answerInput: string,
+  published: boolean,
+): Promise<void> {
+  const answer = clamp(answerInput, LIMITS.questionAnswer);
+  const path = `bookQuestions/${questionId}`;
+  try {
+    await updateDoc(doc(db, 'bookQuestions', questionId), {
+      answer,
+      published: Boolean(published),
+      answeredAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeBookQuestion(questionId: string): Promise<void> {
+  const path = `bookQuestions/${questionId}`;
+  try {
+    await deleteDoc(doc(db, 'bookQuestions', questionId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

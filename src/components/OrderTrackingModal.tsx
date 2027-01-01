@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  ExternalLink,
+  FileText,
   Package,
   PackageCheck,
   Search,
@@ -9,9 +11,18 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { DeliveryZone, OrderStatus, OrderTracking } from '../types';
+import type {
+  DeliveryZone,
+  OrderItem,
+  OrderStatus,
+  OrderTracking,
+  PaymentMethod,
+  SiteContent,
+  SiteInfo,
+} from '../types';
 import { trackOrderStatus } from '../lib/catalogService';
 import { formatBDT, toBengaliDigits } from '../lib/price';
+import { type InvoiceData, InvoiceModal } from './InvoiceModal';
 
 export const CUSTOMER_INFO_STORAGE_KEY = 'bornobeej-customer-info';
 export const RECENT_ORDERS_STORAGE_KEY = 'bornobeej-recent-orders';
@@ -19,12 +30,33 @@ export const RECENT_ORDERS_STORAGE_KEY = 'bornobeej-recent-orders';
 export interface RecentLocalOrder {
   orderCode: string;
   createdAt: string;
+  customerName?: string;
+  phone?: string;
+  customerEmail?: string;
+  address?: string;
+  deliveryZone?: DeliveryZone;
+  deliveryCharge?: number;
+  paymentMethod?: PaymentMethod;
+  bkashTrxId?: string;
+  couponCode?: string;
+  discountAmount?: number;
+  note?: string;
+  items?: OrderItem[];
+  subtotal?: number;
+  total?: number;
 }
 
 const DELIVERY_ZONE_LABELS: Record<DeliveryZone, string> = {
   dhaka: 'ঢাকার ভেতরে',
   outside: 'ঢাকার বাইরে / সারা দেশ',
   pickup: 'সরাসরি সংগ্রহ',
+};
+
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  cod: 'ক্যাশ অন ডেলিভারি',
+  bkash: 'বিকাশ',
+  nagad: 'নগদ',
+  card: 'কার্ড / ব্যাংক',
 };
 
 const STEPS: Array<{ key: OrderStatus; label: string; icon: typeof Clock }> = [
@@ -42,7 +74,7 @@ const STATUS_STEP_INDEX: Record<OrderStatus, number> = {
   cancelled: -1,
 };
 
-function loadRecentOrders(): RecentLocalOrder[] {
+export function loadRecentLocalOrders(): RecentLocalOrder[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(RECENT_ORDERS_STORAGE_KEY);
@@ -54,9 +86,23 @@ function loadRecentOrders(): RecentLocalOrder[] {
         (item): item is RecentLocalOrder =>
           Boolean(item && typeof item.orderCode === 'string' && typeof item.createdAt === 'string'),
       )
-      .slice(0, 6);
+      .slice(0, 12);
   } catch {
     return [];
+  }
+}
+
+export function saveRecentLocalOrder(entry: RecentLocalOrder): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = loadRecentLocalOrders();
+    const updated = [
+      entry,
+      ...existing.filter((item) => item.orderCode !== entry.orderCode),
+    ].slice(0, 12);
+    window.localStorage.setItem(RECENT_ORDERS_STORAGE_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -75,12 +121,16 @@ function loadSavedPhone(): string {
 interface OrderTrackingModalProps {
   open: boolean;
   initialOrderCode?: string;
+  siteContent?: SiteContent;
+  siteInfo?: SiteInfo;
   onClose: () => void;
 }
 
 export function OrderTrackingModal({
   open,
   initialOrderCode = '',
+  siteContent,
+  siteInfo,
   onClose,
 }: OrderTrackingModalProps) {
   const [recentOrders, setRecentOrders] = useState<RecentLocalOrder[]>([]);
@@ -90,10 +140,11 @@ export function OrderTrackingModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState<OrderTracking | null>(null);
   const [searchedOnce, setSearchedOnce] = useState(false);
+  const [invoiceData, setInvoiceData] = useState<InvoiceData | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const savedOrders = loadRecentOrders();
+    const savedOrders = loadRecentLocalOrders();
     setRecentOrders(savedOrders);
     setPhone((prev) => prev || loadSavedPhone());
     if (initialOrderCode) {
@@ -104,9 +155,16 @@ export function OrderTrackingModal({
     setErrorMsg('');
     setSearchedOnce(false);
     setResult(null);
+    setInvoiceData(null);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (invoiceData) {
+          setInvoiceData(null);
+        } else {
+          onClose();
+        }
+      }
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -145,6 +203,13 @@ export function OrderTrackingModal({
   };
 
   const activeIdx = result ? STATUS_STEP_INDEX[result.status] : -1;
+  const matchedLocalOrder = result
+    ? recentOrders.find((o) => o.orderCode === result.orderCode && Array.isArray(o.items) && o.items.length > 0)
+    : undefined;
+  const isSteadfast = Boolean(
+    result?.courierTrackingCode?.trim() &&
+      (!result.courierName || result.courierName.toLowerCase().includes('steadfast')),
+  );
 
   return (
     <div
@@ -183,14 +248,16 @@ export function OrderTrackingModal({
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-[var(--muted)]">আপনার সাম্প্রতিক অর্ডারসমূহ:</p>
             <div className="flex flex-wrap gap-2">
-              {recentOrders.map((entry) => (
+              {recentOrders.slice(0, 6).map((entry) => (
                 <button
                   key={entry.orderCode}
                   type="button"
                   onClick={() => {
                     setOrderCode(entry.orderCode);
-                    if (phone.trim().length >= 6) {
-                      void lookupOrder(entry.orderCode, phone);
+                    const lookupPhone = entry.phone || phone;
+                    if (entry.phone) setPhone(entry.phone);
+                    if (lookupPhone.trim().length >= 6) {
+                      void lookupOrder(entry.orderCode, lookupPhone);
                     }
                   }}
                   className={`px-2.5 py-1 text-xs tabular-nums border rounded-[2px] cursor-pointer transition-colors ${
@@ -318,11 +385,7 @@ export function OrderTrackingModal({
               <div>
                 <dt className="text-[var(--muted)]">পেমেন্ট ধরন</dt>
                 <dd className="font-medium text-[var(--ink)]">
-                  {result.paymentMethod === 'bkash'
-                    ? 'বিকাশ'
-                    : result.paymentMethod === 'nagad'
-                      ? 'নগদ'
-                      : 'ক্যাশ অন ডেলিভারি'}
+                  {PAYMENT_LABELS[result.paymentMethod] ?? 'ক্যাশ অন ডেলিভারি'}
                 </dd>
               </div>
               <div>
@@ -332,9 +395,73 @@ export function OrderTrackingModal({
                 </dd>
               </div>
             </dl>
+
+            {result.courierTrackingCode?.trim() && (
+              <div className="p-3 bg-[var(--surface)] border border-[var(--gold)]/45 rounded-[2px] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <p className="text-[var(--muted)]">
+                    কুরিয়ার ({result.courierName || 'Steadfast Courier'})
+                  </p>
+                  <p className="font-semibold tabular-nums text-[var(--ink)]">
+                    ট্র্যাকিং কোড: {result.courierTrackingCode}
+                  </p>
+                </div>
+                {isSteadfast && (
+                  <a
+                    href={`https://steadfast.com.bd/t/${encodeURIComponent(result.courierTrackingCode.trim())}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-[var(--deep)] text-white border border-[var(--gold)] rounded-[2px]"
+                  >
+                    Steadfast-এ দেখুন
+                    <ExternalLink className="w-3 h-3 text-[var(--gold)]" />
+                  </a>
+                )}
+              </div>
+            )}
+
+            {matchedLocalOrder && matchedLocalOrder.items && (
+              <button
+                type="button"
+                onClick={() =>
+                  setInvoiceData({
+                    orderCode: matchedLocalOrder.orderCode,
+                    customerName: matchedLocalOrder.customerName || 'গ্রাহক',
+                    phone: matchedLocalOrder.phone || phone,
+                    customerEmail: matchedLocalOrder.customerEmail,
+                    address: matchedLocalOrder.address || '',
+                    deliveryZone: matchedLocalOrder.deliveryZone || result.deliveryZone,
+                    paymentMethod: matchedLocalOrder.paymentMethod || result.paymentMethod,
+                    bkashTrxId: matchedLocalOrder.bkashTrxId,
+                    couponCode: matchedLocalOrder.couponCode,
+                    discountAmount: matchedLocalOrder.discountAmount,
+                    courierName: result.courierName,
+                    courierTrackingCode: result.courierTrackingCode,
+                    items: matchedLocalOrder.items ?? [],
+                    subtotal: matchedLocalOrder.subtotal ?? result.total,
+                    deliveryCharge: matchedLocalOrder.deliveryCharge ?? 0,
+                    total: matchedLocalOrder.total ?? result.total,
+                    status: result.status,
+                    note: matchedLocalOrder.note,
+                    createdAtText: new Date(matchedLocalOrder.createdAt).toLocaleDateString('bn-BD'),
+                  })
+                }
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                অটো-ইনভয়েস / চালান দেখুন
+              </button>
+            )}
           </div>
         )}
       </div>
+
+      <InvoiceModal
+        invoice={invoiceData}
+        siteContent={siteContent}
+        siteInfo={siteInfo}
+        onClose={() => setInvoiceData(null)}
+      />
     </div>
   );
 }

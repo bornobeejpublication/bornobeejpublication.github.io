@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, MessageCircle, Moon, Phone, Sun, X } from 'lucide-react';
 import type { SiteContent, SiteInfo } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
+import type { PolicyTab } from './PolicyModal';
 
 interface StoreFooterProps {
   siteContent: SiteContent;
@@ -15,6 +16,7 @@ interface StoreFooterProps {
   onNavigateSection: (id: string) => void;
   onOpenManuscript: () => void;
   onOpenOrderTrack?: () => void;
+  onOpenPolicy?: (tab: PolicyTab) => void;
 }
 
 export function StoreFooter({
@@ -29,6 +31,7 @@ export function StoreFooter({
   onNavigateSection,
   onOpenManuscript,
   onOpenOrderTrack,
+  onOpenPolicy,
 }: StoreFooterProps) {
   const { brand, ui, toggles } = siteContent;
   const phoneDigits = (siteInfo.phone || '01330950771').replace(/[^\d]/g, '');
@@ -197,6 +200,31 @@ export function StoreFooter({
             <p className="text-[11px] text-[#c5d6ce]/80 pt-1">
               ঢাকার ভেতরে ডেলিভারি ৳৬০ · ঢাকার বাইরে ৳১২০
             </p>
+            {onOpenPolicy && (
+              <div className="pt-2 border-t border-white/10 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy('return')}
+                  className="hover:text-[var(--gold)] underline underline-offset-4 cursor-pointer"
+                >
+                  রিটার্ন ও রিফান্ড নীতিমালা
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy('shipping')}
+                  className="hover:text-[var(--gold)] underline underline-offset-4 cursor-pointer"
+                >
+                  ডেলিভারি ও পেমেন্ট শর্ত
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy('privacy')}
+                  className="hover:text-[var(--gold)] underline underline-offset-4 cursor-pointer"
+                >
+                  গোপনীয়তা নীতি
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
