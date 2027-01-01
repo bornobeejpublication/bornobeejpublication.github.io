@@ -60,6 +60,7 @@ import {
 } from './lib/catalogService';
 import { DEFAULT_SITE_CONTENT, mergeSiteContent } from './lib/defaultSiteContent';
 import { formatBDT, parsePriceNumber, toBengaliDigits } from './lib/price';
+import { SITE_ORIGIN, updateDocumentSeo } from './lib/seo';
 import {
   getBookIdFromLocation,
   getBookPath,
@@ -362,7 +363,7 @@ export default function App() {
       setBooks(liveExists ? fetchedBooks : STARTER_BOOKS);
       setCombos(liveExists ? fetchedCombos : STARTER_COMBOS);
       setReviews(fetchedReviews);
-      setNewsEvents(fetchedNews.length > 0 ? fetchedNews : liveExists ? [] : STARTER_NEWS_EVENTS);
+      setNewsEvents(fetchedNews.length > 0 ? fetchedNews : STARTER_NEWS_EVENTS);
       setHeroBanners(fetchedBanners);
       setStorefrontConfig(
         fetchedStorefront
@@ -428,20 +429,86 @@ export default function App() {
     const brandName = siteContent.brand.brandName || 'বর্ণবীজ প্রকাশনী';
     if (selectedBook) {
       const wName = writerByIdForTitle.get(selectedBook.writerId)?.name ?? brandName;
-      document.title = `${selectedBook.title} — ${wName} | ${brandName}`;
+      const numericPrice = parsePriceNumber(selectedBook.price);
+      updateDocumentSeo({
+        title: `${selectedBook.title} — ${wName} | ${brandName}`,
+        description: selectedBook.about || `${selectedBook.title} — ${wName}, ${brandName}।`,
+        path: getBookPath(selectedBook.id),
+        image: selectedBook.coverUrl,
+        ogType: 'book',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Book',
+          name: selectedBook.title,
+          author: { '@type': 'Person', name: wName },
+          publisher: { '@type': 'Organization', name: brandName },
+          inLanguage: 'bn',
+          url: `${SITE_ORIGIN}${getBookPath(selectedBook.id)}`,
+          ...(selectedBook.isbn ? { isbn: selectedBook.isbn } : {}),
+          ...(selectedBook.about ? { description: selectedBook.about } : {}),
+          ...(numericPrice
+            ? {
+                offers: {
+                  '@type': 'Offer',
+                  priceCurrency: 'BDT',
+                  price: numericPrice,
+                  availability:
+                    selectedBook.inStock === false
+                      ? 'https://schema.org/OutOfStock'
+                      : 'https://schema.org/InStock',
+                },
+              }
+            : {}),
+        },
+      });
       return;
     }
     if (selectedWriterId) {
       const w = writerByIdForTitle.get(selectedWriterId);
       if (w) {
-        document.title = `${w.name} | ${brandName}`;
+        updateDocumentSeo({
+          title: `${w.name} | ${brandName}`,
+          description: w.bio || `${w.name} — ${brandName}-এর লেখক পরিচিতি ও বই।`,
+          path: getWriterPath(w.id),
+          image: w.photoUrl,
+          ogType: 'profile',
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'Person',
+            name: w.name,
+            ...(w.englishName ? { alternateName: w.englishName } : {}),
+            description: w.bio,
+            url: `${SITE_ORIGIN}${getWriterPath(w.id)}`,
+          },
+        });
         return;
       }
     }
-    if (siteContent.brand.pageTitle) {
-      document.title = siteContent.brand.pageTitle;
-    }
-  }, [selectedBook, selectedWriterId, writerByIdForTitle, siteContent.brand.brandName, siteContent.brand.pageTitle]);
+    updateDocumentSeo({
+      title: siteContent.brand.pageTitle || brandName,
+      description:
+        siteContent.hero.subtitle ||
+        'বর্ণবীজ প্রকাশনীর বই, লেখক পরিচিতি, সম্পাদকের নোট ও প্রকাশনা তালিকা।',
+      path: '/',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BookStore',
+        name: brandName,
+        url: `${SITE_ORIGIN}/`,
+        description:
+          siteContent.hero.subtitle ||
+          'বর্ণ থেকে বীজ, বীজ থেকে বই — জ্ঞান ও সাহিত্যে প্রসারে।',
+      },
+    });
+  }, [
+    selectedBook,
+    selectedWriterId,
+    writerByIdForTitle,
+    siteContent.brand.brandName,
+    siteContent.brand.pageTitle,
+    siteContent.hero.subtitle,
+  ]);
 
   useEffect(() => {
     const syncFromLocation = () => {

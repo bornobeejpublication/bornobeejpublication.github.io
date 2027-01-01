@@ -307,7 +307,7 @@ service cloud.firestore {
 
     function isValidBook(data) {
       return data.keys().hasAll(['title', 'writerId', 'type', 'color', 'about', 'note', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.writerId is string && data.writerId.size() >= 1 && data.writerId.size() <= 128 && data.writerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.type is string && data.type.size() >= 1 && data.type.size() <= 50
@@ -323,6 +323,14 @@ service cloud.firestore {
         && (!('inStock' in data) || data.inStock is bool)
         && (!('coverUrl' in data) || isValidImageOrUrl(data.coverUrl))
         && (!('sampleExcerpt' in data) || (data.sampleExcerpt is string && data.sampleExcerpt.size() <= 4000))
+        && (!('samplePages' in data) || (
+          data.samplePages is list
+          && data.samplePages.size() <= 4
+          && (data.samplePages.size() < 1 || isValidImageOrUrl(data.samplePages[0]))
+          && (data.samplePages.size() < 2 || isValidImageOrUrl(data.samplePages[1]))
+          && (data.samplePages.size() < 3 || isValidImageOrUrl(data.samplePages[2]))
+          && (data.samplePages.size() < 4 || isValidImageOrUrl(data.samplePages[3]))
+        ))
         && (!('binding' in data) || (data.binding is string && data.binding.size() <= 60))
         && (!('edition' in data) || (data.edition is string && data.edition.size() <= 60))
         && (!('paperQuality' in data) || (data.paperQuality is string && data.paperQuality.size() <= 80))
@@ -415,15 +423,17 @@ service cloud.firestore {
 
     function isValidOrder(data) {
       return data.keys().hasAll(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'items', 'subtotal', 'total', 'status', 'createdAt'])
-        && data.keys().hasOnly(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'note', 'items', 'subtotal', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'couponCode', 'discountAmount', 'note', 'items', 'subtotal', 'total', 'status', 'createdAt'])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
         && data.address is string && data.address.size() >= 3 && data.address.size() <= 400
         && data.deliveryZone in ['dhaka', 'outside', 'pickup']
         && data.deliveryCharge is int && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000
-        && data.paymentMethod in ['cod', 'bkash']
+        && data.paymentMethod in ['cod', 'bkash', 'nagad']
         && (!('bkashTrxId' in data) || (data.bkashTrxId is string && data.bkashTrxId.size() <= 40))
+        && (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32))
+        && (!('discountAmount' in data) || (data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount <= 1000000))
         && (!('note' in data) || (data.note is string && data.note.size() <= 500))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 25 && data.items[0] is map
         && data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 1000000
@@ -438,9 +448,31 @@ service cloud.firestore {
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
         && data.status in ['new', 'confirmed', 'shipped', 'done', 'cancelled']
         && data.deliveryZone in ['dhaka', 'outside', 'pickup']
-        && data.paymentMethod in ['cod', 'bkash']
+        && data.paymentMethod in ['cod', 'bkash', 'nagad']
         && data.total is int && data.total >= 0 && data.total <= 1005000
         && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCouponCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 24 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['code', 'discountType', 'discountValue', 'minSubtotal', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'discountType', 'discountValue', 'minSubtotal', 'description', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidCouponCode(data.code)
+        && data.discountType in ['percent', 'fixed']
+        && data.discountValue is int
+        && (
+          (data.discountType == 'percent' && data.discountValue >= 1 && data.discountValue <= 90)
+          || (data.discountType == 'fixed' && data.discountValue >= 1 && data.discountValue <= 50000)
+        )
+        && data.minSubtotal is int && data.minSubtotal >= 0 && data.minSubtotal <= 100000
+        && (!('description' in data) || (data.description is string && data.description.size() <= 160))
+        && data.active is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -564,7 +596,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'updatedAt'])
         && isStaff()
         && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
 
@@ -861,6 +893,33 @@ service cloud.firestore {
         && isStaff();
 
       allow delete: if isVerified() && isValidId(bannerId) && isAdmin();
+    }
+
+    // ---- Promo Coupons (Single-doc active lookup for checkout, Staff list, Admin write) ----
+    match /coupons/{couponId} {
+      allow get: if isValidCouponCode(couponId) && (resource.data.active == true || isStaff());
+      allow list: if isVerified() && isStaff();
+
+      allow create: if isVerified()
+        && isValidCouponCode(couponId)
+        && isValidCoupon(incoming())
+        && incoming().code == couponId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidCouponCode(couponId)
+        && isValidCoupon(incoming())
+        && incoming().code == existing().code
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['discountType', 'discountValue', 'minSubtotal', 'description', 'active', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidCouponCode(couponId) && isAdmin();
     }
   }
 }

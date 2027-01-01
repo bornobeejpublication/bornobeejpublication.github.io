@@ -318,7 +318,11 @@ export function OrderTrackingModal({
               <div>
                 <dt className="text-[var(--muted)]">পেমেন্ট ধরন</dt>
                 <dd className="font-medium text-[var(--ink)]">
-                  {result.paymentMethod === 'bkash' ? 'বিকাশ' : 'ক্যাশ অন ডেলিভারি'}
+                  {result.paymentMethod === 'bkash'
+                    ? 'বিকাশ'
+                    : result.paymentMethod === 'nagad'
+                      ? 'নগদ'
+                      : 'ক্যাশ অন ডেলিভারি'}
                 </dd>
               </div>
               <div>

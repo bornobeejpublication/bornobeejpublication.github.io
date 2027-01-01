@@ -23,6 +23,8 @@ import {
   BookRequestStatus,
   BookRequestType,
   Combo,
+  Coupon,
+  CouponDiscountType,
   DeliveryZone,
   EMAIL_PATTERN,
   HeroBanner,
@@ -50,7 +52,13 @@ import {
 import { DEFAULT_LOGO_URL, DEFAULT_SITE_CONTENT, mergeSiteContent } from './defaultSiteContent';
 import { slugifyAscii } from './writerUrl';
 import { auth, db, handleFirestoreError } from './firebase';
-import { STARTER_BOOKS, STARTER_COMBOS, STARTER_SITE_INFO, STARTER_WRITERS } from './seedData';
+import {
+  STARTER_BOOKS,
+  STARTER_COMBOS,
+  STARTER_NEWS_EVENTS,
+  STARTER_SITE_INFO,
+  STARTER_WRITERS,
+} from './seedData';
 
 export function makeSafeId(prefix: string): string {
   const rand =
@@ -351,6 +359,7 @@ export interface BookInput {
   inStock?: boolean;
   coverUrl?: string;
   sampleExcerpt?: string;
+  samplePages?: string[];
   binding?: string;
   edition?: string;
   paperQuality?: string;
@@ -379,6 +388,10 @@ export async function saveBook(input: BookInput): Promise<string> {
   const inStock = input.inStock !== false;
   const coverUrl = validateImageUrl(input.coverUrl ?? '');
   const sampleExcerpt = clamp(input.sampleExcerpt ?? '', LIMITS.bookSampleExcerpt);
+  const samplePages = (input.samplePages ?? [])
+    .map((url) => validateImageUrl(url))
+    .filter((url) => url.length > 0)
+    .slice(0, 4);
   const binding = clamp(input.binding ?? '', LIMITS.bookBinding);
   const edition = clamp(input.edition ?? '', LIMITS.bookEdition);
   const paperQuality = clamp(input.paperQuality ?? '', LIMITS.bookPaperQuality);
@@ -414,6 +427,7 @@ export async function saveBook(input: BookInput): Promise<string> {
     inStock,
     coverUrl,
     sampleExcerpt,
+    samplePages,
     binding,
     edition,
     paperQuality,
@@ -449,6 +463,42 @@ export async function removeBook(bookId: string): Promise<void> {
     await deleteDoc(doc(db, 'books', bookId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface BookQuickPatch {
+  id: string;
+  price: string;
+  originalPrice: string;
+  inStock: boolean;
+  isNewRelease: boolean;
+  isBestseller: boolean;
+  isPreOrder: boolean;
+}
+
+export async function bulkUpdateBooks(patches: BookQuickPatch[]): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+  if (patches.length === 0) return;
+
+  const path = 'books/bulk-update';
+  try {
+    const batch = writeBatch(db);
+    for (const patch of patches.slice(0, 100)) {
+      if (!ID_PATTERN.test(patch.id)) continue;
+      batch.update(doc(db, 'books', patch.id), {
+        price: clamp(patch.price ?? '', LIMITS.bookPrice),
+        originalPrice: clamp(patch.originalPrice ?? '', LIMITS.bookOriginalPrice),
+        inStock: Boolean(patch.inStock),
+        isNewRelease: Boolean(patch.isNewRelease),
+        isBestseller: Boolean(patch.isBestseller),
+        isPreOrder: Boolean(patch.isPreOrder),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -691,6 +741,20 @@ export async function seedStarterCatalog(): Promise<void> {
         bookIds: c.bookIds,
         price: c.price,
         originalPrice: c.originalPrice ?? '',
+        isPublic: true,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    for (const ev of STARTER_NEWS_EVENTS) {
+      bookAndSiteBatch.set(doc(db, 'newsEvents', ev.id), {
+        title: ev.title,
+        category: ev.category,
+        dateText: ev.dateText,
+        location: ev.location ?? '',
+        summary: ev.summary,
+        imageUrl: '',
         isPublic: true,
         createdBy: uid,
         createdAt: serverTimestamp(),
@@ -1165,6 +1229,8 @@ export async function submitOrder(input: {
   deliveryCharge: number;
   paymentMethod: PaymentMethod;
   bkashTrxId?: string;
+  couponCode?: string;
+  discountAmount?: number;
   note?: string;
   items: OrderItem[];
   subtotal: number;
@@ -1174,6 +1240,8 @@ export async function submitOrder(input: {
   const phone = clamp(input.phone, LIMITS.requestPhone);
   const address = clamp(input.address, LIMITS.orderAddress);
   const bkashTrxId = clamp(input.bkashTrxId ?? '', LIMITS.orderBkashTrx);
+  const couponCode = clamp((input.couponCode ?? '').toUpperCase(), LIMITS.orderCode);
+  const discountAmount = Math.max(0, Math.min(1000000, Math.round(input.discountAmount ?? 0)));
   const note = clamp(input.note ?? '', LIMITS.requestNote);
   const items = input.items.slice(0, 25).map((item) => ({
     kind: item.kind === 'combo' ? ('combo' as const) : ('book' as const),
@@ -1208,6 +1276,8 @@ export async function submitOrder(input: {
       deliveryCharge,
       paymentMethod: input.paymentMethod,
       bkashTrxId,
+      couponCode,
+      discountAmount,
       note,
       items,
       subtotal,
@@ -1537,5 +1607,144 @@ export async function saveStorefrontConfig(input: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// ---- Promotional Coupons ----
+const COUPON_CODE_REGEX = /^[A-Z0-9_-]{3,24}$/;
+
+export function computeCouponDiscount(coupon: Coupon, subtotal: number): number {
+  if (!coupon.active || subtotal <= 0 || subtotal < coupon.minSubtotal) return 0;
+  if (coupon.discountType === 'percent') {
+    return Math.min(subtotal, Math.round((subtotal * coupon.discountValue) / 100));
+  }
+  return Math.min(subtotal, Math.round(coupon.discountValue));
+}
+
+export async function validateCouponCode(
+  rawCode: string,
+  subtotal: number,
+): Promise<{ coupon: Coupon; discountAmount: number }> {
+  const code = rawCode.trim().toUpperCase();
+  if (!COUPON_CODE_REGEX.test(code)) {
+    throw new Error('প্রোমো কোডটি ৩–২৪ অক্ষরের ইংরেজি বর্ণ বা সংখ্যা হতে হবে (যেমন BORNO10)।');
+  }
+
+  let coupon: Coupon | null = null;
+  try {
+    const snap = await getDoc(doc(db, 'coupons', code));
+    if (snap.exists()) {
+      coupon = {
+        id: snap.id,
+        ...(snap.data() as Omit<Coupon, 'id'>),
+      };
+    }
+  } catch {
+    coupon = null;
+  }
+
+  if (!coupon || !coupon.active) {
+    throw new Error('এই প্রোমো কোডটি সঠিক নয় বা বর্তমানে সক্রিয় নেই।');
+  }
+  if (subtotal < coupon.minSubtotal) {
+    throw new Error(
+      `এই কুপনটি ব্যবহার করতে কমপক্ষে ৳${coupon.minSubtotal} টাকার বই থাকতে হবে।`,
+    );
+  }
+
+  return {
+    coupon,
+    discountAmount: computeCouponDiscount(coupon, subtotal),
+  };
+}
+
+export async function fetchAllCouponsForAdmin(): Promise<Coupon[]> {
+  const path = 'coupons';
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Coupon, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCoupon(input: {
+  code: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  minSubtotal: number;
+  description?: string;
+  active: boolean;
+  isUpdate?: boolean;
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const code = clamp(input.code.toUpperCase().replace(/\s+/g, ''), LIMITS.couponCode);
+  if (!COUPON_CODE_REGEX.test(code)) {
+    throw new Error('কুপন কোডটি ৩–২৪ অক্ষরের ইংরেজি বড় হাতের বর্ণ, সংখ্যা, - বা _ হতে হবে।');
+  }
+
+  const discountValue = Math.round(Number(input.discountValue));
+  if (input.discountType === 'percent' && (discountValue < 1 || discountValue > 90)) {
+    throw new Error('শতাংশ ছাড় ১% থেকে ৯০%-এর মধ্যে হতে হবে।');
+  }
+  if (input.discountType === 'fixed' && (discountValue < 1 || discountValue > 50000)) {
+    throw new Error('নির্দিষ্ট ছাড় ৳১ থেকে ৳৫০,০০০-এর মধ্যে হতে হবে।');
+  }
+
+  const minSubtotal = Math.max(0, Math.min(100000, Math.round(Number(input.minSubtotal) || 0)));
+  const description = clamp(input.description ?? '', LIMITS.couponDesc);
+  const path = `coupons/${code}`;
+
+  const fields = {
+    discountType: input.discountType,
+    discountValue,
+    minSubtotal,
+    description,
+    active: Boolean(input.active),
+  };
+
+  try {
+    const ref = doc(db, 'coupons', code);
+    if (input.isUpdate) {
+      await updateDoc(ref, {
+        ...fields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        await updateDoc(ref, {
+          ...fields,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          code,
+          ...fields,
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    return code;
+  } catch (error) {
+    handleFirestoreError(error, input.isUpdate ? OperationType.UPDATE : OperationType.WRITE, path);
+  }
+}
+
+export async function removeCoupon(couponCode: string): Promise<void> {
+  const code = couponCode.trim().toUpperCase();
+  const path = `coupons/${code}`;
+  try {
+    await deleteDoc(doc(db, 'coupons', code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

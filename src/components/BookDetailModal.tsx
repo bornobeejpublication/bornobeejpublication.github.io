@@ -8,7 +8,9 @@ import {
   ExternalLink,
   Heart,
   Link2,
+  MessageCircle,
   Pencil,
+  Share2,
   ShoppingBag,
   Star,
   X,
@@ -142,6 +144,13 @@ export function BookDetailModal({
     ...(book.pages?.trim() ? [{ label: 'পৃষ্ঠা সংখ্যা', value: `${book.pages.trim()} ${labels.pagesSuffix}` }] : []),
     ...(book.isbn?.trim() ? [{ label: labels.isbnLabel, value: book.isbn.trim() }] : []),
   ];
+
+  const shareUrl = getBookShareUrl(book.id);
+  const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+  const waShareUrl = `https://wa.me/?text=${encodeURIComponent(`${book.title} — ${writerName} | ${shareUrl}`)}`;
+  const hasSampleContent =
+    Boolean(book.sampleExcerpt?.trim()) ||
+    Boolean(book.samplePages && book.samplePages.some((p) => Boolean(p?.trim())));
 
   const handleCopyBookLink = async () => {
     const shareUrl = getBookShareUrl(book.id);
@@ -277,7 +286,7 @@ export function BookDetailModal({
                 বড় করে দেখুন
               </span>
             </button>
-            {book.sampleExcerpt?.trim() && onOpenLookInside && (
+            {hasSampleContent && onOpenLookInside && (
               <button
                 type="button"
                 onClick={() => onOpenLookInside(book)}
@@ -444,6 +453,28 @@ export function BookDetailModal({
                 {copiedLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
                 {copiedLink ? 'লিঙ্ক কপি হয়েছে' : 'লিঙ্ক কপি'}
               </button>
+
+              <a
+                href={fbShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook-এ শেয়ার করুন"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-[var(--line)] text-[#1877f2] dark:text-[#7db3ff] hover:border-[#1877f2] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Facebook
+              </a>
+
+              <a
+                href={waShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="WhatsApp-এ শেয়ার করুন"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-[var(--line)] text-[#1f5a47] dark:text-[#8fd1b5] hover:border-[#1f5a47] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </a>
 
               {!book.isPreview && isSignedIn && (
                 <button

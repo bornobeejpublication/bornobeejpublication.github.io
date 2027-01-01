@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bornobeejpublication.github.io/sitemap.xml

@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Image as ImageIcon,
+  Minus,
+  Plus,
+  ShoppingBag,
+  X,
+} from 'lucide-react';
 import type { Book } from '../types';
-import { formatBDT, parsePriceNumber } from '../lib/price';
+import { formatBDT, parsePriceNumber, toBengaliDigits } from '../lib/price';
 
 interface LookInsideModalProps {
   book: Book | null;
@@ -17,9 +27,18 @@ export function LookInsideModal({
   onAddToCart,
 }: LookInsideModalProps) {
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
+  const [viewMode, setViewMode] = useState<'pages' | 'text'>('pages');
+  const [pageIndex, setPageIndex] = useState(0);
+
+  const pages = (book?.samplePages ?? []).filter((url) => Boolean(url?.trim()));
+  const excerpt = book?.sampleExcerpt?.trim() ?? '';
+  const hasPages = pages.length > 0;
+  const hasText = excerpt.length > 0;
 
   useEffect(() => {
     if (!book) return;
+    setPageIndex(0);
+    setViewMode(hasPages ? 'pages' : 'text');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -30,9 +49,11 @@ export function LookInsideModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [book, onClose]);
+  }, [book, hasPages, onClose]);
 
-  if (!book || !book.sampleExcerpt?.trim()) return null;
+  if (!book || (!hasPages && !hasText)) return null;
+
+  const activeMode = viewMode === 'pages' && hasPages ? 'pages' : hasText ? 'text' : 'pages';
 
   const textSizeClass =
     fontScale === 'sm'
@@ -43,6 +64,7 @@ export function LookInsideModal({
 
   const priceNum = parsePriceNumber(book.price);
   const available = book.inStock !== false;
+  const safeIndex = Math.min(pageIndex, Math.max(0, pages.length - 1));
 
   return (
     <div
@@ -57,7 +79,7 @@ export function LookInsideModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[var(--line)] bg-[var(--surface)] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <BookOpen className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
             <div className="min-w-0">
@@ -69,25 +91,56 @@ export function LookInsideModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center border border-[var(--line)] rounded-[2px] bg-[var(--bg)]">
-              <button
-                type="button"
-                aria-label="লেখা ছোট করুন"
-                onClick={() => setFontScale((prev) => (prev === 'lg' ? 'md' : 'sm'))}
-                className="p-1.5 hover:bg-[var(--surface-subtle)] cursor-pointer"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <span className="px-2 text-xs text-[var(--muted)]">অ</span>
-              <button
-                type="button"
-                aria-label="লেখা বড় করুন"
-                onClick={() => setFontScale((prev) => (prev === 'sm' ? 'md' : 'lg'))}
-                className="p-1.5 hover:bg-[var(--surface-subtle)] cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            {hasPages && hasText && (
+              <div className="inline-flex border border-[var(--line)] rounded-[2px] overflow-hidden bg-[var(--bg)]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('pages')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                    activeMode === 'pages'
+                      ? 'bg-[var(--deep)] text-white'
+                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  পাতা ({toBengaliDigits(pages.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('text')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                    activeMode === 'text'
+                      ? 'bg-[var(--deep)] text-white'
+                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  পাঠাংশ
+                </button>
+              </div>
+            )}
+
+            {activeMode === 'text' && (
+              <div className="inline-flex items-center border border-[var(--line)] rounded-[2px] bg-[var(--bg)]">
+                <button
+                  type="button"
+                  aria-label="লেখা ছোট করুন"
+                  onClick={() => setFontScale((prev) => (prev === 'lg' ? 'md' : 'sm'))}
+                  className="p-1.5 hover:bg-[var(--surface-subtle)] cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-2 text-xs text-[var(--muted)]">অ</span>
+                <button
+                  type="button"
+                  aria-label="লেখা বড় করুন"
+                  onClick={() => setFontScale((prev) => (prev === 'sm' ? 'md' : 'lg'))}
+                  className="p-1.5 hover:bg-[var(--surface-subtle)] cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -101,18 +154,79 @@ export function LookInsideModal({
         </div>
 
         {/* Reading Surface */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-10 py-8 sm:py-10">
-          <div className="max-w-[56ch] mx-auto">
-            <p className="text-center font-display text-sm text-[var(--gold-ink)] mb-6">
-              নমুনা পাঠাংশ
-            </p>
-            <div className={`font-display whitespace-pre-line ${textSizeClass}`}>
-              {book.sampleExcerpt.trim()}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
+          {activeMode === 'pages' ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-xs text-[var(--muted)]">
+                <span>ভেতরের নমুনা পাতা</span>
+                <span className="tabular-nums font-medium">
+                  পাতা {toBengaliDigits(safeIndex + 1)} / {toBengaliDigits(pages.length)}
+                </span>
+              </div>
+
+              <div className="relative bg-white dark:bg-[#0d1613] border border-[var(--line)] p-2 sm:p-3 flex items-center justify-center min-h-[20rem]">
+                <img
+                  src={pages[safeIndex]}
+                  alt={`${book.title} — নমুনা পাতা ${safeIndex + 1}`}
+                  referrerPolicy="no-referrer"
+                  className="max-h-[58vh] w-auto object-contain mx-auto select-none"
+                />
+
+                {pages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="আগের পাতা"
+                      disabled={safeIndex === 0}
+                      onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-[var(--deep)]/85 text-white border border-[var(--gold)]/60 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="পরের পাতা"
+                      disabled={safeIndex >= pages.length - 1}
+                      onClick={() => setPageIndex((i) => Math.min(pages.length - 1, i + 1))}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-[var(--deep)]/85 text-white border border-[var(--gold)]/60 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {pages.length > 1 && (
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  {pages.map((url, idx) => (
+                    <button
+                      key={`${url.slice(0, 32)}-${idx}`}
+                      type="button"
+                      onClick={() => setPageIndex(idx)}
+                      aria-label={`পাতা ${idx + 1}`}
+                      className={`w-12 h-16 border overflow-hidden rounded-[2px] cursor-pointer transition-all ${
+                        idx === safeIndex
+                          ? 'border-[var(--gold)] ring-2 ring-[var(--gold)]'
+                          : 'border-[var(--line)] opacity-65 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={url} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="mt-10 pt-5 border-t border-[var(--line)] text-center text-xs text-[var(--muted)]">
-              সম্পূর্ণ বইটি পড়তে নিচের বাটন থেকে সংগ্রহ করুন।
+          ) : (
+            <div className="max-w-[56ch] mx-auto">
+              <p className="text-center font-display text-sm text-[var(--gold-ink)] mb-6">
+                নমুনা পাঠাংশ
+              </p>
+              <div className={`font-display whitespace-pre-line ${textSizeClass}`}>{excerpt}</div>
+              <div className="mt-10 pt-5 border-t border-[var(--line)] text-center text-xs text-[var(--muted)]">
+                সম্পূর্ণ বইটি পড়তে নিচের বাটন থেকে সংগ্রহ করুন।
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Footer */}

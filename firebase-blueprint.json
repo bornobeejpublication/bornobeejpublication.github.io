@@ -181,6 +181,12 @@
           "maxLength": 4000,
           "description": "Optional sample reading excerpt for the Look Inside reader modal."
         },
+        "samplePages": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 140000 },
+          "maxItems": 4,
+          "description": "Optional up to 4 sample page images for the Look Inside image viewer."
+        },
         "binding": {
           "type": "string",
           "maxLength": 60,
@@ -519,7 +525,7 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Direct website customer order with COD or bKash details and status tracking.",
+      "description": "Direct website customer order with COD, bKash, or Nagad details and status tracking.",
       "type": "object",
       "properties": {
         "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
@@ -528,8 +534,10 @@
         "address": { "type": "string", "minLength": 3, "maxLength": 400 },
         "deliveryZone": { "type": "string", "enum": ["dhaka", "outside", "pickup"] },
         "deliveryCharge": { "type": "integer", "minimum": 0, "maximum": 5000 },
-        "paymentMethod": { "type": "string", "enum": ["cod", "bkash"] },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad"] },
         "bkashTrxId": { "type": "string", "maxLength": 40 },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "discountAmount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "note": { "type": "string", "maxLength": 500 },
         "items": { "type": "array", "maxItems": 25 },
         "subtotal": { "type": "integer", "minimum": 0, "maximum": 1000000 },
@@ -604,13 +612,30 @@
         "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
         "status": { "type": "string", "enum": ["new", "confirmed", "shipped", "done", "cancelled"] },
         "deliveryZone": { "type": "string", "enum": ["dhaka", "outside", "pickup"] },
-        "paymentMethod": { "type": "string", "enum": ["cod", "bkash"] },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad"] },
         "total": { "type": "integer", "minimum": 0, "maximum": 1005000 },
         "itemCount": { "type": "integer", "minimum": 1, "maximum": 500 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderCode", "status", "deliveryZone", "paymentMethod", "total", "itemCount", "createdAt", "updatedAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount coupon keyed by uppercase promo code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountValue": { "type": "integer", "minimum": 1, "maximum": 50000 },
+        "minSubtotal": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "description": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountType", "discountValue", "minSubtotal", "active", "createdBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -669,6 +694,10 @@
     "/banners/{bannerId}": {
       "schema": { "$ref": "#/entities/HeroBanner" },
       "description": "Publicly readable custom hero poster slides; writable by staff and deletable by admin."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional discount codes keyed by uppercase code; single-doc active lookup for checkout, staff list, admin write."
     }
   }
 }

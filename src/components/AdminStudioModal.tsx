@@ -1,9 +1,12 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
+  CheckSquare,
   ChevronDown,
   ChevronUp,
+  Download,
   Feather,
   Inbox,
   LayoutDashboard,
@@ -20,6 +23,7 @@ import {
   Book,
   BookRequest,
   Combo,
+  Coupon,
   COVER_COLORS,
   DEFAULT_CATEGORIES,
   HeroBanner,
@@ -34,10 +38,12 @@ import {
   Writer,
 } from '../types';
 import {
+  bulkUpdateBooks,
   fetchAccessRoles,
   fetchAllBannersForAdmin,
   fetchAllBookRequests,
   fetchAllCombosForAdmin,
+  fetchAllCouponsForAdmin,
   fetchAllManuscripts,
   fetchAllNewsEventsForAdmin,
   fetchAllOrders,
@@ -54,8 +60,9 @@ import {
   seedStarterCatalog,
 } from '../lib/catalogService';
 import { DEFAULT_LOGO_URL } from '../lib/defaultSiteContent';
+import { exportOrdersToCsv } from '../lib/exportOrdersCsv';
 import { DEFAULT_STOREFRONT_CONFIG } from '../lib/seedData';
-import { toBengaliDigits } from '../lib/price';
+import { formatBDT, toBengaliDigits } from '../lib/price';
 import { AdminExtrasTabs } from './AdminExtrasTabs';
 import { AdminStorefrontTabs } from './AdminStorefrontTabs';
 import {
@@ -70,6 +77,7 @@ export type AdminTab =
   | 'writers'
   | 'orders'
   | 'combos'
+  | 'coupons'
   | 'reviews'
   | 'requests'
   | 'manuscripts'
@@ -79,7 +87,15 @@ export type AdminTab =
   | 'access';
 
 type MainSection = 'overview' | 'books' | 'writers' | 'inbox' | 'settings';
-type InboxSubTab = 'orders' | 'combos' | 'reviews' | 'requests' | 'manuscripts' | 'news' | 'banners';
+type InboxSubTab =
+  | 'orders'
+  | 'combos'
+  | 'coupons'
+  | 'reviews'
+  | 'requests'
+  | 'manuscripts'
+  | 'news'
+  | 'banners';
 type SettingsSubTab = 'cms-contact' | 'cms-editor' | 'access';
 
 interface AdminStudioModalProps {
@@ -112,6 +128,7 @@ const emptyBookForm = {
   inStock: true,
   coverUrl: '',
   sampleExcerpt: '',
+  samplePages: [] as string[],
   binding: '',
   edition: '',
   paperQuality: '',
@@ -184,7 +201,22 @@ export function AdminStudioModal({
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [adminNews, setAdminNews] = useState<NewsEvent[]>([]);
   const [adminBanners, setAdminBanners] = useState<HeroBanner[]>([]);
+  const [adminCoupons, setAdminCoupons] = useState<Coupon[]>([]);
   const [storefrontCfg, setStorefrontCfg] = useState<StorefrontConfig>(DEFAULT_STOREFRONT_CONFIG);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkDrafts, setBulkDrafts] = useState<
+    Record<
+      string,
+      {
+        price: string;
+        originalPrice: string;
+        inStock: boolean;
+        isNewRelease: boolean;
+        isBestseller: boolean;
+        isPreOrder: boolean;
+      }
+    >
+  >({});
   const [accessForm, setAccessForm] = useState<{
     email: string;
     displayName: string;
@@ -207,6 +239,7 @@ export function AdminStudioModal({
 
   const liveWriters = writers.filter((w) => !w.isPreview);
   const liveBooks = books.filter((b) => !b.isPreview);
+  const outOfStockBooks = liveBooks.filter((b) => b.inStock === false);
 
   const newOrdersCount = adminOrders.filter((o) => o.status === 'new').length;
   const pendingReviewsCount = adminReviews.filter((r) => !r.approved).length;
@@ -215,8 +248,53 @@ export function AdminStudioModal({
   const totalAttentionCount =
     newOrdersCount + pendingReviewsCount + newRequestsCount + newManuscriptsCount;
 
+  const salesAnalytics = useMemo(() => {
+    const activeOrders = adminOrders.filter((o) => o.status !== 'cancelled');
+    const totalRevenue = activeOrders.reduce(
+      (sum, o) => sum + (Number.isFinite(o.total) ? o.total : 0),
+      0,
+    );
+    const completedRevenue = adminOrders
+      .filter((o) => o.status === 'done')
+      .reduce((sum, o) => sum + (Number.isFinite(o.total) ? o.total : 0), 0);
+    const avgOrderValue =
+      activeOrders.length > 0 ? Math.round(totalRevenue / activeOrders.length) : 0;
+
+    const dhakaCount = activeOrders.filter((o) => o.deliveryZone === 'dhaka').length;
+    const outsideCount = activeOrders.filter((o) => o.deliveryZone === 'outside').length;
+
+    const bookTally = new Map<string, { title: string; qty: number; revenue: number }>();
+    for (const order of activeOrders) {
+      for (const item of order.items ?? []) {
+        const key = item.id || item.title;
+        const unit = Number.isFinite(item.unitPrice) ? item.unitPrice : 0;
+        const qty = Number.isFinite(item.qty) ? item.qty : 0;
+        const prev = bookTally.get(key) ?? { title: item.title, qty: 0, revenue: 0 };
+        bookTally.set(key, {
+          title: item.title || prev.title,
+          qty: prev.qty + qty,
+          revenue: prev.revenue + unit * qty,
+        });
+      }
+    }
+    const topBooks = Array.from(bookTally.values())
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+      .slice(0, 5);
+
+    return {
+      totalOrders: adminOrders.length,
+      activeCount: activeOrders.length,
+      totalRevenue,
+      completedRevenue,
+      avgOrderValue,
+      dhakaCount,
+      outsideCount,
+      topBooks,
+    };
+  }, [adminOrders]);
+
   const refreshStorefrontExtras = async () => {
-    const [c, r, req, ms, ord, news, bn, sf] = await Promise.all([
+    const [c, r, req, ms, ord, news, bn, cp, sf] = await Promise.all([
       fetchAllCombosForAdmin().catch(() => [] as Combo[]),
       fetchAllReviewsForAdmin().catch(() => [] as Review[]),
       fetchAllBookRequests().catch(() => [] as BookRequest[]),
@@ -224,6 +302,7 @@ export function AdminStudioModal({
       fetchAllOrders().catch(() => [] as Order[]),
       fetchAllNewsEventsForAdmin().catch(() => [] as NewsEvent[]),
       fetchAllBannersForAdmin().catch(() => [] as HeroBanner[]),
+      fetchAllCouponsForAdmin().catch(() => [] as Coupon[]),
       fetchStorefrontConfig().catch(() => null),
     ]);
     setAdminCombos(c);
@@ -233,6 +312,7 @@ export function AdminStudioModal({
     setAdminOrders(ord);
     setAdminNews(news);
     setAdminBanners(bn);
+    setAdminCoupons(cp);
     if (sf) setStorefrontCfg(sf);
   };
 
@@ -242,6 +322,7 @@ export function AdminStudioModal({
     setPendingDelete(null);
     setShowBookExtras(false);
     setShowWriterExtras(false);
+    setBulkMode(false);
 
     setInfoForm({
       about: siteInfo.about,
@@ -280,6 +361,7 @@ export function AdminStudioModal({
         inStock: initialEditBook.inStock !== false,
         coverUrl: initialEditBook.coverUrl ?? '',
         sampleExcerpt: initialEditBook.sampleExcerpt ?? '',
+        samplePages: initialEditBook.samplePages ?? [],
         binding: initialEditBook.binding ?? '',
         edition: initialEditBook.edition ?? '',
         paperQuality: initialEditBook.paperQuality ?? '',
@@ -319,6 +401,7 @@ export function AdminStudioModal({
       } else if (
         initialTab === 'orders' ||
         initialTab === 'combos' ||
+        initialTab === 'coupons' ||
         initialTab === 'reviews' ||
         initialTab === 'requests' ||
         initialTab === 'manuscripts' ||
@@ -413,6 +496,7 @@ export function AdminStudioModal({
         inStock: bookForm.inStock,
         coverUrl: bookForm.coverUrl,
         sampleExcerpt: bookForm.sampleExcerpt,
+        samplePages: bookForm.samplePages,
         binding: bookForm.binding,
         edition: bookForm.edition,
         paperQuality: bookForm.paperQuality,
@@ -427,6 +511,64 @@ export function AdminStudioModal({
       setBookForm({ ...emptyBookForm, writerId: liveWriters[0]?.id ?? '' });
       setShowBookExtras(false);
       setNotice({ type: 'ok', text: 'বইটি সংরক্ষিত হয়েছে।' });
+    } catch (err) {
+      setNotice({ type: 'err', text: extractMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openBulkEdit = () => {
+    if (bulkMode) {
+      setBulkMode(false);
+      return;
+    }
+    const drafts: Record<
+      string,
+      {
+        price: string;
+        originalPrice: string;
+        inStock: boolean;
+        isNewRelease: boolean;
+        isBestseller: boolean;
+        isPreOrder: boolean;
+      }
+    > = {};
+    for (const b of liveBooks) {
+      drafts[b.id] = {
+        price: b.price ?? '',
+        originalPrice: b.originalPrice ?? '',
+        inStock: b.inStock !== false,
+        isNewRelease: Boolean(b.isNewRelease),
+        isBestseller: Boolean(b.isBestseller),
+        isPreOrder: Boolean(b.isPreOrder),
+      };
+    }
+    setBulkDrafts(drafts);
+    setBulkMode(true);
+    setNotice(null);
+  };
+
+  const handleSaveBulkBooks = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const patches = Object.entries(bulkDrafts).map(([id, d]) => ({
+        id,
+        price: d.price,
+        originalPrice: d.originalPrice,
+        inStock: d.inStock,
+        isNewRelease: d.isNewRelease,
+        isBestseller: d.isBestseller,
+        isPreOrder: d.isPreOrder,
+      }));
+      await bulkUpdateBooks(patches);
+      await onRefresh();
+      setBulkMode(false);
+      setNotice({
+        type: 'ok',
+        text: `${toBengaliDigits(patches.length)}টি বইয়ের দাম ও স্টক একসাথে হালনাগাদ হয়েছে।`,
+      });
     } catch (err) {
       setNotice({ type: 'err', text: extractMessage(err) });
     } finally {
@@ -892,6 +1034,140 @@ export function AdminStudioModal({
                     </button>
                   )}
                 </div>
+
+                {(outOfStockBooks.length > 0 || newRequestsCount > 0 || newOrdersCount > 0) && (
+                  <section className="p-4 sm:p-5 border border-[var(--gold)]/60 bg-[var(--gold)]/10 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-medium text-[var(--ink)]">
+                      <AlertTriangle className="w-4 h-4 text-[var(--gold-ink)] shrink-0" />
+                      <span>স্টক ও অনুরোধ সতর্কতা</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                      {outOfStockBooks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            switchSection('books');
+                            openBulkEdit();
+                          }}
+                          className="px-3 py-1.5 bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer text-[var(--ink)]"
+                        >
+                          স্টক শেষ: {toBengaliDigits(outOfStockBooks.length)}টি বই (দ্রুত স্টক আপডেট করুন)
+                        </button>
+                      )}
+                      {newRequestsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInboxSub('requests');
+                            switchSection('inbox');
+                          }}
+                          className="px-3 py-1.5 bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer text-[var(--ink)]"
+                        >
+                          পাঠকের নতুন বই অনুরোধ: {toBengaliDigits(newRequestsCount)}টি
+                        </button>
+                      )}
+                      {newOrdersCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInboxSub('orders');
+                            switchSection('inbox');
+                          }}
+                          className="px-3 py-1.5 bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer text-[var(--ink)]"
+                        >
+                          নতুন অর্ডার অপেক্ষমাণ: {toBengaliDigits(newOrdersCount)}টি
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                <section className="bg-[var(--surface)] border border-[var(--line)] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+                    <div>
+                      <h4 className="font-display text-xl text-[var(--ink)]">বিক্রয় ও অর্ডার বিশ্লেষণ</h4>
+                      <p className="text-xs text-[var(--muted)] mt-0.5">
+                        সক্রিয় অর্ডার থেকে মোট আয় ও সেরা বইয়ের হিসাব
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={adminOrders.length === 0}
+                      onClick={() => exportOrdersToCsv(adminOrders)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] cursor-pointer disabled:opacity-45"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Excel / CSV ডাউনলোড
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="p-3.5 bg-[var(--bg)] border border-[var(--line)]">
+                      <p className="text-[11px] text-[var(--muted)]">মোট বিক্রি (বাতিল বাদে)</p>
+                      <p className="font-display text-2xl text-[var(--ink)] mt-1 tabular-nums">
+                        {formatBDT(salesAnalytics.totalRevenue)}
+                      </p>
+                    </div>
+                    <div className="p-3.5 bg-[var(--bg)] border border-[var(--line)]">
+                      <p className="text-[11px] text-[var(--muted)]">সম্পন্ন বিক্রি</p>
+                      <p className="font-display text-2xl text-[var(--gold-ink)] mt-1 tabular-nums">
+                        {formatBDT(salesAnalytics.completedRevenue)}
+                      </p>
+                    </div>
+                    <div className="p-3.5 bg-[var(--bg)] border border-[var(--line)]">
+                      <p className="text-[11px] text-[var(--muted)]">গড় অর্ডার মূল্য</p>
+                      <p className="font-display text-2xl text-[var(--ink)] mt-1 tabular-nums">
+                        {formatBDT(salesAnalytics.avgOrderValue)}
+                      </p>
+                    </div>
+                    <div className="p-3.5 bg-[var(--bg)] border border-[var(--line)]">
+                      <p className="text-[11px] text-[var(--muted)]">মোট অর্ডার</p>
+                      <p className="font-display text-2xl text-[var(--ink)] mt-1 tabular-nums">
+                        {toBengaliDigits(salesAnalytics.totalOrders)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {adminOrders.length > 0 && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                      <div className="p-3.5 bg-[var(--bg)] border border-[var(--line)] space-y-2">
+                        <p className="text-xs font-medium text-[var(--ink)]">বেশি অর্ডার হওয়া বই</p>
+                        {salesAnalytics.topBooks.length === 0 ? (
+                          <p className="text-xs text-[var(--muted)]">এখনো কোনো তথ্য নেই।</p>
+                        ) : (
+                          <ul className="space-y-1.5 text-xs">
+                            {salesAnalytics.topBooks.map((item) => (
+                              <li key={item.title} className="flex items-center justify-between gap-2">
+                                <span className="truncate text-[var(--ink)]">{item.title}</span>
+                                <span className="shrink-0 text-[var(--muted)] tabular-nums">
+                                  {toBengaliDigits(item.qty)} কপি · {formatBDT(item.revenue)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div className="p-3.5 bg-[var(--bg)] border border-[var(--line)] space-y-2">
+                        <p className="text-xs font-medium text-[var(--ink)]">ডেলিভারি এলাকা অনুযায়ী অর্ডার</p>
+                        <div className="space-y-1.5 text-xs text-[var(--ink)]">
+                          <div className="flex items-center justify-between">
+                            <span>ঢাকার ভেতরে</span>
+                            <span className="tabular-nums text-[var(--muted)]">
+                              {toBengaliDigits(salesAnalytics.dhakaCount)}টি
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span>ঢাকার বাইরে</span>
+                            <span className="tabular-nums text-[var(--muted)]">
+                              {toBengaliDigits(salesAnalytics.outsideCount)}টি
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
               </div>
             )}
 
@@ -1197,6 +1473,67 @@ export function AdminStudioModal({
                               />
                             </div>
 
+                            <div className="space-y-2.5 pt-1 border-t border-[var(--line)]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className={labelClass + ' mb-0'}>
+                                  ভেতরের নমুনা পাতা — ছবি (সর্বোচ্চ ৪টি)
+                                </span>
+                                {bookForm.samplePages.length < 4 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setBookForm({
+                                        ...bookForm,
+                                        samplePages: [...bookForm.samplePages, ''],
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 text-xs text-[var(--gold-ink)] hover:underline cursor-pointer"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    নমুনা পাতা যোগ করুন
+                                  </button>
+                                )}
+                              </div>
+                              {bookForm.samplePages.map((pageUrl, pageIndex) => (
+                                <div key={`sample-page-${pageIndex}`} className="space-y-1">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[11px] text-[var(--muted)]">
+                                      নমুনা পাতা {toBengaliDigits(pageIndex + 1)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setBookForm({
+                                          ...bookForm,
+                                          samplePages: bookForm.samplePages.filter(
+                                            (_, idx) => idx !== pageIndex,
+                                          ),
+                                        })
+                                      }
+                                      className="text-[11px] text-[#8a2323] hover:underline cursor-pointer"
+                                    >
+                                      সরান
+                                    </button>
+                                  </div>
+                                  <ImagePickerField
+                                    id={`book-sample-page-${pageIndex}`}
+                                    label=""
+                                    value={pageUrl}
+                                    onChange={(nextUrl) =>
+                                      setBookForm({
+                                        ...bookForm,
+                                        samplePages: bookForm.samplePages.map((u, idx) =>
+                                          idx === pageIndex ? nextUrl : u,
+                                        ),
+                                      })
+                                    }
+                                    preset="cover"
+                                    maxLength={LIMITS.bookCoverUrl}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+
                             <div>
                               <label htmlFor="book-url" className={labelClass}>
                                 ব্লগ বা অতিরিক্ত লিঙ্ক
@@ -1268,11 +1605,123 @@ export function AdminStudioModal({
 
                 {/* Book List */}
                 <div className="bg-[var(--surface)] border border-[var(--line)] p-5 sm:p-6">
-                  <h3 className="font-display text-2xl pb-3 mb-2 border-b border-[var(--line)]">
-                    সব বই ({toBengaliDigits(liveBooks.length)})
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-[var(--line)]">
+                    <h3 className="font-display text-2xl">
+                      সব বই ({toBengaliDigits(liveBooks.length)})
+                    </h3>
+                    {liveBooks.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={openBulkEdit}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-[2px] border cursor-pointer transition-colors ${
+                          bulkMode
+                            ? 'border-[var(--deep)] bg-[var(--deep)] text-[#f1f5f2]'
+                            : 'border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10'
+                        }`}
+                      >
+                        <CheckSquare className="w-3.5 h-3.5" />
+                        {bulkMode ? 'সাধারণ তালিকা' : 'দ্রুত দাম ও স্টক'}
+                      </button>
+                    )}
+                  </div>
+
                   {liveBooks.length === 0 ? (
                     <p className="text-sm text-[var(--muted)] py-4">এখনো কোনো বই নেই।</p>
+                  ) : bulkMode ? (
+                    <div className="space-y-3 pt-2">
+                      <p className="text-xs text-[var(--muted)]">
+                        নিচ থেকে একসাথে সব বইয়ের দাম, স্টক ও ব্যাজ পরিবর্তন করে সেভ করুন।
+                      </p>
+                      <div className="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
+                        {liveBooks.map((b) => {
+                          const draft = bulkDrafts[b.id] ?? {
+                            price: b.price ?? '',
+                            originalPrice: b.originalPrice ?? '',
+                            inStock: b.inStock !== false,
+                            isNewRelease: Boolean(b.isNewRelease),
+                            isBestseller: Boolean(b.isBestseller),
+                            isPreOrder: Boolean(b.isPreOrder),
+                          };
+                          const patchDraft = (patch: Partial<typeof draft>) =>
+                            setBulkDrafts((prev) => ({
+                              ...prev,
+                              [b.id]: { ...draft, ...patch },
+                            }));
+                          return (
+                            <div
+                              key={b.id}
+                              className="p-3 bg-[var(--bg)] border border-[var(--line)] space-y-2"
+                            >
+                              <p className="font-medium text-sm text-[var(--ink)] truncate">{b.title}</p>
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  maxLength={LIMITS.bookPrice}
+                                  placeholder="বিক্রয় মূল্য"
+                                  value={draft.price}
+                                  onChange={(e) => patchDraft({ price: e.target.value })}
+                                  className="px-2.5 py-1.5 text-xs bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={LIMITS.bookOriginalPrice}
+                                  placeholder="পূর্বমূল্য"
+                                  value={draft.originalPrice}
+                                  onChange={(e) => patchDraft({ originalPrice: e.target.value })}
+                                  className="px-2.5 py-1.5 text-xs bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--ink)]">
+                                <label className="inline-flex items-center gap-1 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.inStock}
+                                    onChange={(e) => patchDraft({ inStock: e.target.checked })}
+                                    className="accent-[var(--deep)]"
+                                  />
+                                  <span>স্টক</span>
+                                </label>
+                                <label className="inline-flex items-center gap-1 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.isNewRelease}
+                                    onChange={(e) => patchDraft({ isNewRelease: e.target.checked })}
+                                    className="accent-[var(--deep)]"
+                                  />
+                                  <span>নতুন</span>
+                                </label>
+                                <label className="inline-flex items-center gap-1 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.isBestseller}
+                                    onChange={(e) => patchDraft({ isBestseller: e.target.checked })}
+                                    className="accent-[var(--deep)]"
+                                  />
+                                  <span>বেস্টসেলার</span>
+                                </label>
+                                <label className="inline-flex items-center gap-1 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.isPreOrder}
+                                    onChange={(e) => patchDraft({ isPreOrder: e.target.checked })}
+                                    className="accent-[var(--deep)]"
+                                  />
+                                  <span>প্রি-অর্ডার</span>
+                                </label>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleSaveBulkBooks}
+                        className="w-full py-2.5 text-sm font-medium bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] border border-[var(--gold)] rounded-[2px] cursor-pointer disabled:opacity-60"
+                      >
+                        সব পরিবর্তন সেভ করুন
+                      </button>
+                    </div>
                   ) : (
                     <ul className="divide-y divide-[var(--line)]">
                       {liveBooks.map((b) => {
@@ -1315,6 +1764,7 @@ export function AdminStudioModal({
                                     inStock: b.inStock !== false,
                                     coverUrl: b.coverUrl ?? '',
                                     sampleExcerpt: b.sampleExcerpt ?? '',
+                                    samplePages: b.samplePages ?? [],
                                     binding: b.binding ?? '',
                                     edition: b.edition ?? '',
                                     paperQuality: b.paperQuality ?? '',
@@ -1650,6 +2100,7 @@ export function AdminStudioModal({
                     [
                       { key: 'orders', label: 'অর্ডার', count: adminOrders.length },
                       { key: 'combos', label: 'কম্বো প্যাকেজ', count: adminCombos.length },
+                      { key: 'coupons', label: 'কুপন ও ছাড়', count: adminCoupons.length },
                       { key: 'news', label: 'খবর ও ইভেন্ট', count: adminNews.length },
                       { key: 'banners', label: 'ব্যানার ও ঘোষণা', count: adminBanners.length },
                       { key: 'reviews', label: 'রিভিউ', count: adminReviews.length },
@@ -1678,13 +2129,17 @@ export function AdminStudioModal({
                   ))}
                 </div>
 
-                {inboxSub === 'orders' || inboxSub === 'news' || inboxSub === 'banners' ? (
+                {inboxSub === 'orders' ||
+                inboxSub === 'news' ||
+                inboxSub === 'banners' ||
+                inboxSub === 'coupons' ? (
                   <AdminExtrasTabs
                     tab={inboxSub}
                     isAdmin={isAdmin}
                     orders={adminOrders}
                     newsEvents={adminNews}
                     banners={adminBanners}
+                    coupons={adminCoupons}
                     storefront={storefrontCfg}
                     onNotice={setNotice}
                     onRefreshAll={async () => {

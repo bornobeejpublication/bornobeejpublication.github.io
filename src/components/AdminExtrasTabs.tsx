@@ -1,34 +1,51 @@
 import { FormEvent, useMemo, useState } from 'react';
-import { MessageCircle, Pencil, Phone, Printer, Search, Trash2, X } from 'lucide-react';
+import {
+  Download,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Printer,
+  Search,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   LIMITS,
+  type Coupon,
+  type CouponDiscountType,
   type DeliveryZone,
   type HeroBanner,
   type NewsCategory,
   type NewsEvent,
   type Order,
   type OrderStatus,
+  type PaymentMethod,
   type StorefrontConfig,
 } from '../types';
 import {
   normalizePhoneForLookup,
+  removeCoupon,
   removeHeroBanner,
   removeNewsEvent,
   removeOrder,
+  saveCoupon,
   saveHeroBanner,
   saveNewsEvent,
   saveStorefrontConfig,
   updateOrderStatus,
 } from '../lib/catalogService';
+import { exportOrdersToCsv } from '../lib/exportOrdersCsv';
 import { formatBDT, toBengaliDigits } from '../lib/price';
 import { ImagePickerField } from './ImagePickerField';
 
 interface AdminExtrasTabsProps {
-  tab: 'orders' | 'news' | 'banners';
+  tab: 'orders' | 'news' | 'banners' | 'coupons';
   isAdmin: boolean;
   orders: Order[];
   newsEvents: NewsEvent[];
   banners: HeroBanner[];
+  coupons: Coupon[];
   storefront: StorefrontConfig;
   onRefreshAll: () => Promise<void>;
   onNotice: (n: { type: 'ok' | 'err'; text: string } | null) => void;
@@ -77,6 +94,22 @@ const emptyBannerForm = {
   isPublic: true,
 };
 
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  cod: 'ক্যাশ অন ডেলিভারি',
+  bkash: 'বিকাশ',
+  nagad: 'নগদ',
+};
+
+const emptyCouponForm = {
+  code: '',
+  isEditing: false,
+  discountType: 'percent' as CouponDiscountType,
+  discountValue: '10',
+  minSubtotal: '0',
+  description: '',
+  active: true,
+};
+
 function toWhatsAppInternational(rawPhone: string): string {
   const digits = normalizePhoneForLookup(rawPhone);
   if (!digits) return '';
@@ -91,6 +124,7 @@ export function AdminExtrasTabs({
   orders,
   newsEvents,
   banners,
+  coupons,
   storefront,
   onRefreshAll,
   onNotice,
@@ -100,6 +134,7 @@ export function AdminExtrasTabs({
   const [orderQuery, setOrderQuery] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
+  const [couponForm, setCouponForm] = useState(emptyCouponForm);
   const [newsForm, setNewsForm] = useState(emptyNewsForm);
   const [bannerForm, setBannerForm] = useState(emptyBannerForm);
   const [announceEnabled, setAnnounceEnabled] = useState(storefront.announcementEnabled);
@@ -282,6 +317,79 @@ export function AdminExtrasTabs({
     }
   };
 
+  const handleSaveCoupon = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    onNotice(null);
+    try {
+      await saveCoupon({
+        code: couponForm.code,
+        discountType: couponForm.discountType,
+        discountValue: Number(couponForm.discountValue),
+        minSubtotal: Number(couponForm.minSubtotal) || 0,
+        description: couponForm.description,
+        active: couponForm.active,
+        isUpdate: couponForm.isEditing,
+      });
+      await onRefreshAll();
+      setCouponForm(emptyCouponForm);
+      onNotice({ type: 'ok', text: 'প্রোমো কোডটি সংরক্ষিত হয়েছে।' });
+    } catch (err) {
+      onNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'কুপন সংরক্ষণে সমস্যা হয়েছে।',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleCoupon = async (coupon: Coupon) => {
+    setBusy(true);
+    onNotice(null);
+    try {
+      await saveCoupon({
+        code: coupon.code,
+        discountType: coupon.discountType,
+        discountValue: coupon.discountValue,
+        minSubtotal: coupon.minSubtotal,
+        description: coupon.description,
+        active: !coupon.active,
+        isUpdate: true,
+      });
+      await onRefreshAll();
+      onNotice({
+        type: 'ok',
+        text: `${coupon.code} এখন ${!coupon.active ? 'সক্রিয়' : 'বন্ধ'} করা হয়েছে।`,
+      });
+    } catch (err) {
+      onNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'স্ট্যাটাস পরিবর্তনে সমস্যা হয়েছে।',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteCoupon = async (code: string) => {
+    setBusy(true);
+    onNotice(null);
+    try {
+      await removeCoupon(code);
+      await onRefreshAll();
+      if (couponForm.code === code) setCouponForm(emptyCouponForm);
+      onNotice({ type: 'ok', text: 'প্রোমো কোডটি মুছে ফেলা হয়েছে।' });
+    } catch (err) {
+      onNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'মুছতে সমস্যা হয়েছে।',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (tab === 'orders') {
     if (orders.length === 0) {
       return (
@@ -302,26 +410,37 @@ export function AdminExtrasTabs({
 
     return (
       <div className="space-y-4">
-        {/* Status Filter Pills & Search */}
+        {/* Status Filter Pills, Search & CSV Export */}
         <div className="bg-[var(--surface)] border border-[var(--line)] p-3.5 space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {filterTabs.map((ft) => {
-              const active = orderStatusFilter === ft.key;
-              return (
-                <button
-                  key={ft.key}
-                  type="button"
-                  onClick={() => setOrderStatusFilter(ft.key)}
-                  className={`px-3 py-1.5 text-xs rounded-[2px] border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[var(--deep)] text-white border-[var(--deep)] font-medium'
-                      : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
-                  }`}
-                >
-                  {ft.label} ({toBengaliDigits(statusCounts[ft.key] ?? 0)})
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {filterTabs.map((ft) => {
+                const active = orderStatusFilter === ft.key;
+                return (
+                  <button
+                    key={ft.key}
+                    type="button"
+                    onClick={() => setOrderStatusFilter(ft.key)}
+                    className={`px-3 py-1.5 text-xs rounded-[2px] border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--deep)] text-white border-[var(--deep)] font-medium'
+                        : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                    }`}
+                  >
+                    {ft.label} ({toBengaliDigits(statusCounts[ft.key] ?? 0)})
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => exportOrdersToCsv(filteredOrders)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--gold)] text-[var(--gold-ink)] hover:bg-[var(--gold)]/10 rounded-[2px] cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Excel / CSV ডাউনলোড
+            </button>
           </div>
 
           <div className="relative">
@@ -345,6 +464,7 @@ export function AdminExtrasTabs({
             const badge = ORDER_STATUS_LABELS[order.status] ?? ORDER_STATUS_LABELS.new;
             const waPhone = toWhatsAppInternational(order.phone);
             const waMsg = `আসসালামু আলাইকুম ${order.customerName}, বর্ণবীজ প্রকাশনী থেকে আপনার অর্ডার (${order.orderCode}, মোট ${formatBDT(order.total)}) সম্পর্কে যোগাযোগ করছি।`;
+            const payLabel = PAYMENT_LABELS[order.paymentMethod] ?? 'ক্যাশ অন ডেলিভারি';
             return (
               <article
                 key={order.id}
@@ -359,10 +479,16 @@ export function AdminExtrasTabs({
                       {badge.label}
                     </span>
                     <span className="text-xs text-[var(--muted)]">
-                      {order.paymentMethod === 'bkash'
-                        ? `বিকাশ${order.bkashTrxId ? ` (${order.bkashTrxId})` : ''}`
-                        : 'ক্যাশ অন ডেলিভারি'}
+                      {payLabel}
+                      {order.paymentMethod !== 'cod' && order.bkashTrxId
+                        ? ` (${order.bkashTrxId})`
+                        : ''}
                     </span>
+                    {order.couponCode && (
+                      <span className="px-2 py-0.5 text-[11px] bg-[#1f5a47]/10 text-[#1f5a47] dark:text-[#8fd1b5] rounded-[2px]">
+                        কুপন: {order.couponCode}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -449,11 +575,21 @@ export function AdminExtrasTabs({
                         </li>
                       ))}
                     </ul>
-                    <div className="pt-1.5 border-t border-[var(--line)] flex justify-between font-semibold text-sm">
-                      <span>মোট (ডেলিভারি {formatBDT(order.deliveryCharge)} সহ)</span>
-                      <span className="tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
-                        {formatBDT(order.total)}
-                      </span>
+                    <div className="pt-1.5 border-t border-[var(--line)] space-y-0.5">
+                      {(order.discountAmount ?? 0) > 0 && (
+                        <div className="flex justify-between text-[#1f5a47] dark:text-[#8fd1b5]">
+                          <span>কুপন ছাড় ({order.couponCode || 'কুপন'})</span>
+                          <span className="tabular-nums">-{formatBDT(order.discountAmount ?? 0)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between font-semibold text-sm">
+                        <span>
+                          মোট (ডেলিভারি {order.deliveryCharge === 0 ? 'ফ্রি' : formatBDT(order.deliveryCharge)} সহ)
+                        </span>
+                        <span className="tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
+                          {formatBDT(order.total)}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -503,7 +639,7 @@ export function AdminExtrasTabs({
                   <p>এলাকা: {DELIVERY_ZONE_LABELS[invoiceOrder.deliveryZone]}</p>
                   <p>
                     পেমেন্ট:{' '}
-                    {invoiceOrder.paymentMethod === 'bkash' ? 'বিকাশ' : 'ক্যাশ অন ডেলিভারি'}
+                    {PAYMENT_LABELS[invoiceOrder.paymentMethod] ?? 'ক্যাশ অন ডেলিভারি'}
                   </p>
                   {invoiceOrder.bkashTrxId && (
                     <p className="tabular-nums">TrxID: {invoiceOrder.bkashTrxId}</p>
@@ -540,9 +676,17 @@ export function AdminExtrasTabs({
                   <span>বইয়ের মোট</span>
                   <span className="tabular-nums">{formatBDT(invoiceOrder.subtotal)}</span>
                 </div>
+                {(invoiceOrder.discountAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-[#144734]">
+                    <span>প্রোমো ছাড় ({invoiceOrder.couponCode || 'কুপন'})</span>
+                    <span className="tabular-nums">-{formatBDT(invoiceOrder.discountAmount ?? 0)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[#40524b]">
                   <span>ডেলিভারি চার্জ</span>
-                  <span className="tabular-nums">{formatBDT(invoiceOrder.deliveryCharge)}</span>
+                  <span className="tabular-nums">
+                    {invoiceOrder.deliveryCharge === 0 ? 'ফ্রি' : formatBDT(invoiceOrder.deliveryCharge)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-[#0f3b30] pt-1.5 border-t border-[#cfd9d3]">
                   <span>সর্বমোট প্রদেয়</span>
@@ -751,6 +895,219 @@ export function AdminExtrasTabs({
                       </button>
                     )}
                   </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === 'coupons') {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-[22rem_1fr] gap-6 items-start">
+        {isAdmin ? (
+          <form
+            onSubmit={handleSaveCoupon}
+            className="bg-[var(--surface)] border border-[var(--line)] p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg inline-flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-[var(--gold-ink)]" />
+                {couponForm.isEditing ? 'কুপন সম্পাদনা' : 'নতুন প্রোমো কোড'}
+              </h3>
+              {couponForm.isEditing && (
+                <button
+                  type="button"
+                  onClick={() => setCouponForm(emptyCouponForm)}
+                  className="text-xs text-[var(--muted)] hover:underline cursor-pointer"
+                >
+                  বাতিল
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="cp-code" className={labelClass}>কুপন কোড (ইংরেজি বড় অক্ষরে) *</label>
+              <input
+                id="cp-code"
+                required
+                disabled={couponForm.isEditing}
+                maxLength={LIMITS.couponCode}
+                placeholder="BORNO15"
+                value={couponForm.code}
+                onChange={(e) =>
+                  setCouponForm({
+                    ...couponForm,
+                    code: e.target.value.toUpperCase().replace(/\s+/g, ''),
+                  })
+                }
+                className={`${inputClass} uppercase disabled:opacity-65`}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="cp-type" className={labelClass}>ছাড়ের ধরন</label>
+                <select
+                  id="cp-type"
+                  value={couponForm.discountType}
+                  onChange={(e) =>
+                    setCouponForm({
+                      ...couponForm,
+                      discountType: e.target.value as CouponDiscountType,
+                    })
+                  }
+                  className={inputClass}
+                >
+                  <option value="percent">শতাংশ (%)</option>
+                  <option value="fixed">নির্দিষ্ট টাকা (৳)</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cp-val" className={labelClass}>
+                  {couponForm.discountType === 'percent' ? 'ছাড়ের হার (%)' : 'ছাড়ের পরিমাণ (৳)'} *
+                </label>
+                <input
+                  id="cp-val"
+                  type="number"
+                  required
+                  min={1}
+                  max={couponForm.discountType === 'percent' ? 90 : 50000}
+                  value={couponForm.discountValue}
+                  onChange={(e) => setCouponForm({ ...couponForm, discountValue: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="cp-min" className={labelClass}>সর্বনিম্ন অর্ডার মূল্য (৳)</label>
+              <input
+                id="cp-min"
+                type="number"
+                min={0}
+                max={100000}
+                value={couponForm.minSubtotal}
+                onChange={(e) => setCouponForm({ ...couponForm, minSubtotal: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="cp-desc" className={labelClass}>নোট / বিবরণ (ঐচ্ছিক)</label>
+              <input
+                id="cp-desc"
+                maxLength={LIMITS.couponDesc}
+                placeholder="বইমেলা উপলক্ষে ১৫% বিশেষ ছাড়"
+                value={couponForm.description}
+                onChange={(e) => setCouponForm({ ...couponForm, description: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={couponForm.active}
+                onChange={(e) => setCouponForm({ ...couponForm, active: e.target.checked })}
+                className="accent-[var(--deep)]"
+              />
+              <span>কুপনটি সক্রিয় রাখুন</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 text-sm font-medium bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] border border-[var(--gold)] rounded-[2px] cursor-pointer disabled:opacity-60"
+            >
+              {busy ? 'সংরক্ষণ হচ্ছে…' : couponForm.isEditing ? 'আপডেট করুন' : 'কুপন তৈরি করুন'}
+            </button>
+          </form>
+        ) : (
+          <div className="bg-[var(--surface)] border border-[var(--line)] p-4 text-sm text-[var(--muted)]">
+            প্রোমো কোড তৈরি বা পরিবর্তন করার অনুমতি কেবল প্রধান অ্যাডমিনের রয়েছে।
+          </div>
+        )}
+
+        <div className="bg-[var(--surface)] border border-[var(--line)]">
+          <div className="px-4 py-3 border-b border-[var(--line)] text-sm font-medium">
+            প্রোমো কোডসমূহ ({toBengaliDigits(coupons.length)})
+          </div>
+          {coupons.length === 0 ? (
+            <p className="p-6 text-sm text-[var(--muted)]">
+              এখনো কোনো প্রোমো কোড তৈরি করা হয়নি। বাম পাশের ফর্ম দিয়ে যেমন <strong>BORNO10</strong> তৈরি করতে পারেন।
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--line)]">
+              {coupons.map((cp) => (
+                <li key={cp.code} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-sm tracking-wide text-[var(--deep)] dark:text-[var(--gold)]">
+                        {cp.code}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 text-[11px] rounded-[2px] ${
+                          cp.active
+                            ? 'bg-[#1f5a47]/15 text-[#1f5a47] dark:text-[#8fd1b5]'
+                            : 'bg-[#8a2323]/15 text-[#8a2323] dark:text-[#f2a3a3]'
+                        }`}
+                      >
+                        {cp.active ? 'সক্রিয়' : 'বন্ধ'}
+                      </span>
+                      <span className="text-xs font-medium text-[var(--ink)]">
+                        {cp.discountType === 'percent'
+                          ? `${toBengaliDigits(cp.discountValue)}% ছাড়`
+                          : `${formatBDT(cp.discountValue)} ছাড়`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--muted)]">
+                      সর্বনিম্ন অর্ডার: {formatBDT(cp.minSubtotal)}
+                      {cp.description ? ` · ${cp.description}` : ''}
+                    </p>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleToggleCoupon(cp)}
+                        className="px-2.5 py-1 text-xs border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer"
+                      >
+                        {cp.active ? 'বন্ধ করুন' : 'চালু করুন'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="সম্পাদনা"
+                        onClick={() =>
+                          setCouponForm({
+                            code: cp.code,
+                            isEditing: true,
+                            discountType: cp.discountType,
+                            discountValue: String(cp.discountValue),
+                            minSubtotal: String(cp.minSubtotal),
+                            description: cp.description ?? '',
+                            active: cp.active,
+                          })
+                        }
+                        className="p-2 text-[var(--muted)] hover:text-[var(--gold-ink)] cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label="মুছুন"
+                        onClick={() => handleDeleteCoupon(cp.code)}
+                        className="p-2 text-[var(--muted)] hover:text-[#8a2323] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

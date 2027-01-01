@@ -42,6 +42,8 @@ export const LIMITS = {
   orderCode: 32,
   orderAddress: 400,
   orderBkashTrx: 40,
+  couponCode: 24,
+  couponDesc: 160,
   newsTitle: 160,
   newsDateText: 80,
   newsLocation: 160,
@@ -146,6 +148,7 @@ export interface Book {
   inStock?: boolean;
   coverUrl?: string;
   sampleExcerpt?: string;
+  samplePages?: string[];
   binding?: string;
   edition?: string;
   paperQuality?: string;
@@ -200,7 +203,7 @@ export interface BookRequest {
 }
 
 export type DeliveryZone = 'dhaka' | 'outside' | 'pickup';
-export type PaymentMethod = 'cod' | 'bkash';
+export type PaymentMethod = 'cod' | 'bkash' | 'nagad';
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'done' | 'cancelled';
 
 export interface OrderItem {
@@ -221,12 +224,29 @@ export interface Order {
   deliveryCharge: number;
   paymentMethod: PaymentMethod;
   bkashTrxId?: string;
+  couponCode?: string;
+  discountAmount?: number;
   note?: string;
   items: OrderItem[];
   subtotal: number;
   total: number;
   status: OrderStatus;
   createdAt?: unknown;
+}
+
+export type CouponDiscountType = 'percent' | 'fixed';
+
+export interface Coupon {
+  id: string;
+  code: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  minSubtotal: number;
+  description?: string;
+  active: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface OrderTracking {

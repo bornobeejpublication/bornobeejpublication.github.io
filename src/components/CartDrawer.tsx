@@ -8,11 +8,13 @@ import {
   Phone,
   Plus,
   ShoppingBag,
+  Tag,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
-import type { Book, Combo, DeliveryZone, PaymentMethod, SiteInfo } from '../types';
-import { submitOrder } from '../lib/catalogService';
+import type { Book, Combo, Coupon, DeliveryZone, PaymentMethod, SiteInfo } from '../types';
+import { computeCouponDiscount, submitOrder, validateCouponCode } from '../lib/catalogService';
 import { formatBDT, parsePriceNumber, toBengaliDigits } from '../lib/price';
 
 import {
@@ -27,10 +29,18 @@ export interface CartItem {
   quantity: number;
 }
 
+export const FREE_DELIVERY_THRESHOLD = 1000;
+
 const DELIVERY_ZONES: Record<DeliveryZone, { label: string; fee: number }> = {
   dhaka: { label: 'ঢাকার ভেতরে', fee: 60 },
   outside: { label: 'ঢাকার বাইরে / সারা দেশ', fee: 120 },
   pickup: { label: 'সরাসরি সংগ্রহ', fee: 0 },
+};
+
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  cod: 'ক্যাশ অন ডেলিভারি',
+  bkash: 'বিকাশ',
+  nagad: 'নগদ',
 };
 
 interface CartDrawerProps {
@@ -91,8 +101,14 @@ export function CartDrawer({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [bkashTrxId, setBkashTrxId] = useState('');
   const [zone, setZone] = useState<DeliveryZone>('outside');
+
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponMsg, setCouponMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   const [copied, setCopied] = useState(false);
-  const [copiedBkash, setCopiedBkash] = useState(false);
+  const [copiedWallet, setCopiedWallet] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [placedOrder, setPlacedOrder] = useState<PlacedOrderInfo | null>(null);
@@ -153,6 +169,11 @@ export function CartDrawer({
     [enriched],
   );
 
+  const couponDiscount = useMemo(
+    () => (appliedCoupon ? computeCouponDiscount(appliedCoupon, subtotal) : 0),
+    [appliedCoupon, subtotal],
+  );
+
   const totalSavings = useMemo(
     () =>
       enriched.reduce((sum, entry) => {
@@ -160,13 +181,48 @@ export function CartDrawer({
           return sum;
         }
         return sum + (entry.origPrice - entry.unitPrice) * entry.quantity;
-      }, 0),
-    [enriched],
+      }, 0) + couponDiscount,
+    [enriched, couponDiscount],
   );
 
-  const deliveryFee = DELIVERY_ZONES[zone].fee;
-  const grandTotal = subtotal + deliveryFee;
+  const qualifiesFreeDelivery = subtotal >= FREE_DELIVERY_THRESHOLD;
+  const remainingForFreeDelivery = Math.max(0, FREE_DELIVERY_THRESHOLD - subtotal);
+  const freeDeliveryPct = Math.min(100, Math.round((subtotal / FREE_DELIVERY_THRESHOLD) * 100));
+
+  const deliveryFee =
+    zone === 'pickup' ? 0 : qualifiesFreeDelivery ? 0 : DELIVERY_ZONES[zone].fee;
+  const netSubtotal = Math.max(0, subtotal - couponDiscount);
+  const grandTotal = netSubtotal + deliveryFee;
   const hasUnpriced = enriched.some((entry) => entry.unitPrice === null);
+
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) return;
+    setCouponBusy(true);
+    setCouponMsg(null);
+    try {
+      const { coupon, discountAmount } = await validateCouponCode(couponInput, subtotal);
+      setAppliedCoupon(coupon);
+      setCouponInput(coupon.code);
+      setCouponMsg({
+        type: 'ok',
+        text: `“${coupon.code}” প্রয়োগ হয়েছে — ${formatBDT(discountAmount)} ছাড়!`,
+      });
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'প্রোমো কোডটি যাচাই করা যায়নি।',
+      });
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponMsg(null);
+  };
 
   const buildOrderSummary = (orderCode?: string) => {
     const lines: string[] = [
@@ -183,12 +239,18 @@ export function CartDrawer({
     if (subtotal > 0) {
       lines.push('');
       lines.push(`বইয়ের মূল্য: ${formatBDT(subtotal)}${hasUnpriced ? ' (+ অনির্ধারিত)' : ''}`);
-      lines.push(`ডেলিভারি (${DELIVERY_ZONES[zone].label}): ${formatBDT(deliveryFee)}`);
+      if (couponDiscount > 0 && appliedCoupon) {
+        lines.push(`প্রোমো ছাড় (${appliedCoupon.code}): -${formatBDT(couponDiscount)}`);
+      }
+      lines.push(
+        `ডেলিভারি (${DELIVERY_ZONES[zone].label}): ${deliveryFee === 0 ? 'ফ্রি' : formatBDT(deliveryFee)}`,
+      );
       lines.push(`সর্বমোট: ${formatBDT(grandTotal)}${hasUnpriced ? '+' : ''}`);
     }
+    const isDigitalWallet = paymentMethod === 'bkash' || paymentMethod === 'nagad';
     lines.push(
-      `পেমেন্ট: ${paymentMethod === 'bkash' ? 'বিকাশ' : 'ক্যাশ অন ডেলিভারি'}${
-        paymentMethod === 'bkash' && bkashTrxId.trim() ? ` (TrxID: ${bkashTrxId.trim()})` : ''
+      `পেমেন্ট: ${PAYMENT_LABELS[paymentMethod]}${
+        isDigitalWallet && bkashTrxId.trim() ? ` (TrxID: ${bkashTrxId.trim()})` : ''
       }`,
     );
     if (customerName.trim()) lines.push(`নাম: ${customerName.trim()}`);
@@ -218,11 +280,11 @@ export function CartDrawer({
     }
   };
 
-  const handleCopyBkash = async (num: string) => {
+  const handleCopyWallet = async (num: string) => {
     try {
       await navigator.clipboard.writeText(num);
-      setCopiedBkash(true);
-      window.setTimeout(() => setCopiedBkash(false), 2000);
+      setCopiedWallet(true);
+      window.setTimeout(() => setCopiedWallet(false), 2000);
     } catch {
       // Clipboard fallback ignored
     }
@@ -249,6 +311,7 @@ export function CartDrawer({
       const cleanName = customerName.trim();
       const cleanPhone = customerPhone.trim();
       const cleanAddress = customerAddress.trim();
+      const isWallet = paymentMethod === 'bkash' || paymentMethod === 'nagad';
 
       const res = await submitOrder({
         customerName: cleanName,
@@ -257,7 +320,9 @@ export function CartDrawer({
         deliveryZone: zone,
         deliveryCharge: deliveryFee,
         paymentMethod,
-        bkashTrxId: paymentMethod === 'bkash' ? bkashTrxId.trim() : '',
+        bkashTrxId: isWallet ? bkashTrxId.trim() : '',
+        couponCode: couponDiscount > 0 && appliedCoupon ? appliedCoupon.code : '',
+        discountAmount: couponDiscount,
         note: orderNote.trim(),
         items: enriched.map((entry) => ({
           kind: entry.kind,
@@ -296,6 +361,9 @@ export function CartDrawer({
         summaryText: finalSummary,
         whatsappUrl: `https://wa.me/${waNumber}?text=${encodeURIComponent(finalSummary)}`,
       });
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponMsg(null);
       onClearCart();
     } catch (err) {
       setErrorMsg(
@@ -368,9 +436,7 @@ export function CartDrawer({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[var(--muted)]">পেমেন্ট ধরন:</span>
-                  <span>
-                    {placedOrder.paymentMethod === 'bkash' ? 'বিকাশ' : 'ক্যাশ অন ডেলিভারি'}
-                  </span>
+                  <span>{PAYMENT_LABELS[placedOrder.paymentMethod]}</span>
                 </div>
                 {placedOrder.total > 0 && (
                   <div className="flex items-center justify-between pt-1 border-t border-[var(--line)]">
@@ -438,6 +504,32 @@ export function CartDrawer({
             </div>
           ) : (
             <form id="direct-order-form" onSubmit={handlePlaceOrder} className="space-y-5">
+              {/* Free Delivery Progress Indicator */}
+              {subtotal > 0 && (
+                <div
+                  className={`p-3 border rounded-[2px] text-xs space-y-2 ${
+                    qualifiesFreeDelivery
+                      ? 'border-[#2e7a5e]/45 bg-[#eef7f3] dark:bg-[#132b22] text-[#144734] dark:text-[#b6e4ce]'
+                      : 'border-[var(--line)] bg-[var(--surface-subtle)] text-[var(--ink)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Truck className="w-4 h-4 shrink-0 text-[#1f5a47] dark:text-[#8fd1b5]" />
+                    <span>
+                      {qualifiesFreeDelivery
+                        ? 'অভিনন্দন! আপনার অর্ডারে সারা দেশে ফ্রি হোম ডেলিভারি চালু হয়েছে।'
+                        : `আর ${formatBDT(remainingForFreeDelivery)}-এর বই নিলে সারা দেশে ফ্রি হোম ডেলিভারি!`}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-[var(--line)]/60 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#1f5a47] dark:bg-[#8fd1b5] transition-all duration-300"
+                      style={{ width: `${freeDeliveryPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <ul className="divide-y divide-[var(--line)]">
                 {enriched.map((entry) => (
                   <li key={`${entry.kind}-${entry.id}`} className="py-3.5 flex gap-3.5 items-start">
@@ -525,6 +617,60 @@ export function CartDrawer({
                 </button>
               </div>
 
+              {/* Promo Code / Coupon Box */}
+              {subtotal > 0 && (
+                <div className="border-t border-[var(--line)] pt-4 space-y-2">
+                  <p className="text-xs font-medium text-[var(--muted)] inline-flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
+                    প্রোমো কোড বা কুপন (যদি থাকে)
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="যেমন: BORNO10"
+                      value={couponInput}
+                      disabled={Boolean(appliedCoupon)}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      className="flex-1 px-3 py-1.5 text-xs sm:text-sm bg-[var(--bg)] border border-[var(--line)] rounded-[2px] uppercase focus:border-[var(--gold)] focus:outline-none disabled:opacity-70"
+                    />
+                    {appliedCoupon ? (
+                      <button
+                        type="button"
+                        onClick={handleRemoveCoupon}
+                        className="px-3 py-1.5 text-xs border border-[#8a2323]/40 text-[#8a2323] dark:text-[#f2a3a3] hover:bg-[#8a2323]/10 rounded-[2px] cursor-pointer"
+                      >
+                        বাদ দিন
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={couponBusy || !couponInput.trim()}
+                        onClick={handleApplyCoupon}
+                        className="px-4 py-1.5 text-xs font-medium bg-[var(--deep)] text-white hover:bg-[var(--deep-hover)] border border-[var(--gold)] rounded-[2px] cursor-pointer disabled:opacity-50"
+                      >
+                        {couponBusy ? 'যাচাই…' : 'প্রয়োগ'}
+                      </button>
+                    )}
+                  </div>
+                  {appliedCoupon && subtotal < appliedCoupon.minSubtotal && (
+                    <p className="text-[11px] text-[#8a2323] dark:text-[#f2a3a3]">
+                      এই কুপনের জন্য অন্তত {formatBDT(appliedCoupon.minSubtotal)}-এর বই প্রয়োজন।
+                    </p>
+                  )}
+                  {couponMsg && (
+                    <p
+                      className={`text-[11px] ${
+                        couponMsg.type === 'ok'
+                          ? 'text-[#1f5a47] dark:text-[#8fd1b5]'
+                          : 'text-[#8a2323] dark:text-[#f2a3a3]'
+                      }`}
+                    >
+                      {couponMsg.text}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Delivery Area */}
               <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
                 <p className="text-xs font-medium text-[var(--muted)]">ডেলিভারি এলাকা নির্বাচন করুন</p>
@@ -532,6 +678,7 @@ export function CartDrawer({
                   {(Object.keys(DELIVERY_ZONES) as DeliveryZone[]).map((key) => {
                     const opt = DELIVERY_ZONES[key];
                     const active = zone === key;
+                    const isFreeByThreshold = qualifiesFreeDelivery && key !== 'pickup';
                     return (
                       <label
                         key={key}
@@ -552,7 +699,16 @@ export function CartDrawer({
                           <span>{opt.label}</span>
                         </span>
                         <span className="font-semibold tabular-nums text-[var(--ink)]">
-                          {formatBDT(opt.fee)}
+                          {isFreeByThreshold ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="line-through font-normal text-[var(--muted)]">
+                                {formatBDT(opt.fee)}
+                              </span>
+                              <span className="text-[#1f5a47] dark:text-[#8fd1b5]">ফ্রি</span>
+                            </span>
+                          ) : (
+                            formatBDT(opt.fee)
+                          )}
                         </span>
                       </label>
                     );
@@ -563,11 +719,11 @@ export function CartDrawer({
               {/* Payment Method */}
               <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
                 <p className="text-xs font-medium text-[var(--muted)]">পেমেন্টের মাধ্যম</p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('cod')}
-                    className={`py-2 px-3 text-xs border rounded-[2px] font-medium cursor-pointer transition-colors ${
+                    className={`py-2 px-2 text-xs border rounded-[2px] font-medium cursor-pointer transition-colors ${
                       paymentMethod === 'cod'
                         ? 'border-[var(--gold)] bg-[var(--deep)] text-white'
                         : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)]'
@@ -578,21 +734,32 @@ export function CartDrawer({
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('bkash')}
-                    className={`py-2 px-3 text-xs border rounded-[2px] font-medium cursor-pointer transition-colors ${
+                    className={`py-2 px-2 text-xs border rounded-[2px] font-medium cursor-pointer transition-colors ${
                       paymentMethod === 'bkash'
                         ? 'border-[var(--gold)] bg-[#b82d63] text-white'
                         : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)]'
                     }`}
                   >
-                    বিকাশ পেমেন্ট
+                    বিকাশ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('nagad')}
+                    className={`py-2 px-2 text-xs border rounded-[2px] font-medium cursor-pointer transition-colors ${
+                      paymentMethod === 'nagad'
+                        ? 'border-[var(--gold)] bg-[#c94a1a] text-white'
+                        : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)]'
+                    }`}
+                  >
+                    নগদ
                   </button>
                 </div>
 
-                {paymentMethod === 'bkash' && (
+                {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
                   <div className="p-3 bg-[var(--surface-subtle)] border border-[var(--line)] text-xs space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[var(--muted)]">
-                        বিকাশ নম্বর:{' '}
+                        {paymentMethod === 'nagad' ? 'নগদ' : 'বিকাশ'} নম্বর:{' '}
                         <strong className="text-[var(--ink)] tabular-nums">
                           {siteInfo.phone || '01330-950771'}
                         </strong>
@@ -600,20 +767,20 @@ export function CartDrawer({
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopyBkash((siteInfo.phone || '01330950771').replace(/[^\d]/g, ''))
+                          handleCopyWallet((siteInfo.phone || '01330950771').replace(/[^\d]/g, ''))
                         }
                         className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer"
                       >
-                        {copiedBkash ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        {copiedBkash ? 'কপি হয়েছে' : 'নম্বর কপি'}
+                        {copiedWallet ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedWallet ? 'কপি হয়েছে' : 'নম্বর কপি'}
                       </button>
                     </div>
                     <p className="text-[11px] text-[var(--muted)]">
-                      টাকা পাঠানোর পর TrxID লিখুন, অথবা কনফার্মেশন কলে পাঠাতে পারবেন।
+                      Send Money করে TrxID লিখুন, অথবা কনফার্মেশন কলে পাঠাতে পারবেন।
                     </p>
                     <input
                       type="text"
-                      placeholder="বিকাশ TrxID (ঐচ্ছিক)"
+                      placeholder={`${paymentMethod === 'nagad' ? 'নগদ' : 'বিকাশ'} TrxID (ঐচ্ছিক)`}
                       value={bkashTrxId}
                       onChange={(e) => setBkashTrxId(e.target.value)}
                       className="w-full px-3 py-2 text-xs bg-[var(--surface)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
@@ -679,9 +846,17 @@ export function CartDrawer({
                       {hasUnpriced ? '+' : ''}
                     </span>
                   </div>
+                  {couponDiscount > 0 && appliedCoupon && (
+                    <div className="flex items-center justify-between text-xs text-[#1f5a47] dark:text-[#8fd1b5]">
+                      <span>প্রোমো ছাড় ({appliedCoupon.code})</span>
+                      <span className="tabular-nums font-medium">-{formatBDT(couponDiscount)}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-xs text-[var(--muted)]">
                     <span>ডেলিভারি চার্জ ({DELIVERY_ZONES[zone].label})</span>
-                    <span className="tabular-nums">{formatBDT(deliveryFee)}</span>
+                    <span className="tabular-nums">
+                      {deliveryFee === 0 && zone !== 'pickup' ? 'ফ্রি' : formatBDT(deliveryFee)}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between pt-1.5 border-t border-[var(--line)]">
                     <span className="font-medium">সর্বমোট প্রদেয়</span>
@@ -694,7 +869,7 @@ export function CartDrawer({
               )}
               {totalSavings > 0 && (
                 <div className="flex items-center justify-between text-xs text-[#1f5a47] dark:text-[#8fd1b5]">
-                  <span>আপনার সাশ্রয়</span>
+                  <span>মোট সাশ্রয়</span>
                   <span className="tabular-nums font-medium">{formatBDT(totalSavings)}</span>
                 </div>
               )}

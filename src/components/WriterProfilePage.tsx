@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, Link2, Pencil, Search } from 'lucide-react';
+import { ArrowLeft, Check, Link2, MessageCircle, Pencil, Search, Share2 } from 'lucide-react';
 import type { Book, SiteContent, Writer } from '../types';
 import { BookCard } from './BookCard';
 import { BookCover } from './BookCover';
@@ -138,15 +138,35 @@ export function WriterProfilePage({
               {labels.backLabel}
             </button>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-[#d6e3dc]/35 text-[#e8f0eb] hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#d6e3dc]/35 text-[#e8f0eb] hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
                 {copied ? labels.copiedLinkLabel : labels.copyLinkLabel}
               </button>
+
+              <a
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(getWriterShareUrl(writer.id))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#d6e3dc]/35 text-[#e8f0eb] hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Facebook
+              </a>
+
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`${writer.name} | ${getWriterShareUrl(writer.id)}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#d6e3dc]/35 text-[#e8f0eb] hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </a>
 
               {isAdmin && (
                 <button
