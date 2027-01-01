@@ -156,7 +156,15 @@ function SectionHeading({ id, title }: { id: string; title: string }) {
   );
 }
 
-function AuthorCircle({ name, photoUrl }: { name: string; photoUrl?: string }) {
+function AuthorCircle({
+  name,
+  photoUrl,
+  size = 'md',
+}: {
+  name: string;
+  photoUrl?: string;
+  size?: 'sm' | 'md';
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -165,9 +173,13 @@ function AuthorCircle({ name, photoUrl }: { name: string; photoUrl?: string }) {
 
   const initial = name.trim()[0] || 'ল';
   const showPhoto = Boolean(photoUrl?.trim() && !failed);
+  const frameCls =
+    size === 'sm'
+      ? 'w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-full p-0.5 border-2 border-[var(--line)] group-hover:border-[var(--gold)] transition-colors bg-[var(--surface)] overflow-hidden'
+      : 'w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-full p-1 border-2 border-[var(--line)] group-hover:border-[var(--gold)] transition-colors bg-[var(--surface)] overflow-hidden';
 
   return (
-    <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-full p-1 border-2 border-[var(--line)] group-hover:border-[var(--gold)] transition-colors bg-[var(--surface)] overflow-hidden">
+    <div className={frameCls}>
       <div className="w-full h-full rounded-full overflow-hidden bg-[var(--deep)] text-[var(--gold)] grid place-items-center">
         {showPhoto ? (
           <img
@@ -178,7 +190,13 @@ function AuthorCircle({ name, photoUrl }: { name: string; photoUrl?: string }) {
             className="w-full h-full object-cover object-top"
           />
         ) : (
-          <span className="font-display text-4xl leading-none select-none">{initial}</span>
+          <span
+            className={`font-display leading-none select-none ${
+              size === 'sm' ? 'text-2xl' : 'text-4xl'
+            }`}
+          >
+            {initial}
+          </span>
         )}
       </div>
     </div>
@@ -232,6 +250,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const mobileSearchContainerRef = useRef<HTMLDivElement>(null);
   const [allCatOpen, setAllCatOpen] = useState(false);
   const catDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -288,10 +307,12 @@ export default function App() {
 
   useEffect(() => {
     const onMouseDown = (event: MouseEvent) => {
-      if (
-        searchContainerRef.current &&
-        !searchContainerRef.current.contains(event.target as Node)
-      ) {
+      const target = event.target as Node;
+      const inDesktopSearch =
+        searchContainerRef.current && searchContainerRef.current.contains(target);
+      const inMobileSearch =
+        mobileSearchContainerRef.current && mobileSearchContainerRef.current.contains(target);
+      if (!inDesktopSearch && !inMobileSearch) {
         setSearchFocused(false);
       }
       if (
@@ -650,6 +671,24 @@ export default function App() {
     sortOrder,
   ]);
 
+  const bookCountByWriterId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of publicBooks) {
+      map.set(b.writerId, (map.get(b.writerId) ?? 0) + 1);
+    }
+    return map;
+  }, [publicBooks]);
+
+  const filteredWriters = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [] as Writer[];
+    return publicWriters.filter((w) =>
+      `${w.name} ${w.englishName ?? ''} ${w.role ?? ''} ${w.era ?? ''} ${w.birthPlace ?? ''} ${w.bio} ${w.notableWorks ?? ''}`
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [search, publicWriters]);
+
   const instantMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return { books: [] as Book[], writers: [] as Writer[] };
@@ -659,13 +698,9 @@ export default function App() {
         return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type}`.toLowerCase().includes(q);
       })
       .slice(0, 6);
-    const matchedWriters = publicWriters
-      .filter((w) =>
-        `${w.name} ${w.englishName ?? ''} ${w.role ?? ''}`.toLowerCase().includes(q),
-      )
-      .slice(0, 3);
+    const matchedWriters = filteredWriters.slice(0, 4);
     return { books: matchedBooks, writers: matchedWriters };
-  }, [search, publicBooks, publicWriters, writerById]);
+  }, [search, publicBooks, filteredWriters, writerById]);
 
   const cartCount = useMemo(
     () =>
@@ -951,6 +986,106 @@ export default function App() {
     );
   };
 
+  const searchDropdownPanel = showDropdown ? (
+    <div className="absolute left-0 right-0 top-[calc(100%+6px)] bg-[var(--surface)] border border-[var(--line)] shadow-xl rounded-lg overflow-hidden z-50 max-h-[75vh] overflow-y-auto">
+      {instantMatches.writers.length > 0 && (
+        <div>
+          <p className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--muted)] bg-[var(--surface-subtle)] border-b border-[var(--line)]">
+            লেখক ও পরিচিতি
+          </p>
+          <ul className="divide-y divide-[var(--line)]">
+            {instantMatches.writers.map((w) => {
+              const count = bookCountByWriterId.get(w.id) ?? 0;
+              const subLine = w.role || w.era || w.bio;
+              return (
+                <li key={w.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchFocused(false);
+                      openWriterProfile(w.id);
+                    }}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+                  >
+                    {w.photoUrl ? (
+                      <img
+                        src={w.photoUrl}
+                        alt=""
+                        className="w-8 h-8 rounded-full object-cover border border-[var(--gold)]/70 shrink-0"
+                      />
+                    ) : (
+                      <span className="w-8 h-8 rounded-full bg-[var(--deep)] text-[var(--gold)] font-display text-sm grid place-items-center shrink-0">
+                        {w.name.trim()[0] || 'ল'}
+                      </span>
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-display text-sm text-[var(--ink)] truncate">
+                        {w.name}
+                      </span>
+                      {subLine && (
+                        <span className="block text-xs text-[var(--muted)] truncate">
+                          {subLine}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[11px] text-[var(--gold-ink)] shrink-0 whitespace-nowrap">
+                      {count > 0 ? `${toBengaliDigits(count)}টি বই` : writerCopy.viewProfileLabel}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {instantMatches.books.length > 0 && (
+        <div>
+          <p className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--muted)] bg-[var(--surface-subtle)] border-y border-[var(--line)]">
+            বই
+          </p>
+          <ul className="divide-y divide-[var(--line)]">
+            {instantMatches.books.map((book) => {
+              const wName = writerNameById.get(book.writerId) ?? 'অজ্ঞাত লেখক';
+              const priceNum = parsePriceNumber(book.price);
+              return (
+                <li key={book.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchFocused(false);
+                      openBookDetail(book);
+                    }}
+                    className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+                  >
+                    <span
+                      className="w-7 h-10 shrink-0 rounded-[2px] border border-[var(--gold)]/70"
+                      style={{ backgroundColor: book.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-display text-sm text-[var(--ink)] truncate">
+                        {book.title}
+                      </span>
+                      <span className="block text-xs text-[var(--muted)] truncate">
+                        {wName} · {book.type}
+                      </span>
+                    </span>
+                    {priceNum && (
+                      <span className="text-xs font-semibold tabular-nums text-[var(--deep)] dark:text-[var(--gold)] shrink-0">
+                        {formatBDT(priceNum)}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  ) : null;
+
   const showAnnouncement =
     storefrontConfig.announcementEnabled && Boolean(storefrontConfig.announcementText.trim());
 
@@ -1105,87 +1240,7 @@ export default function App() {
               </button>
             </form>
 
-            {showDropdown && (
-              <div className="absolute left-0 right-0 top-[calc(100%+6px)] bg-[var(--surface)] border border-[var(--line)] shadow-xl rounded-lg overflow-hidden z-50">
-                {instantMatches.books.length > 0 && (
-                  <div>
-                    <p className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--muted)] bg-[var(--surface-subtle)] border-b border-[var(--line)]">
-                      বই
-                    </p>
-                    <ul className="divide-y divide-[var(--line)]">
-                      {instantMatches.books.map((book) => {
-                        const wName = writerNameById.get(book.writerId) ?? 'অজ্ঞাত লেখক';
-                        const priceNum = parsePriceNumber(book.price);
-                        return (
-                          <li key={book.id}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSearchFocused(false);
-                                openBookDetail(book);
-                              }}
-                              className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
-                            >
-                              <span
-                                className="w-7 h-10 shrink-0 rounded-[2px] border border-[var(--gold)]/70"
-                                style={{ backgroundColor: book.color }}
-                                aria-hidden="true"
-                              />
-                              <span className="flex-1 min-w-0">
-                                <span className="block font-display text-sm text-[var(--ink)] truncate">
-                                  {book.title}
-                                </span>
-                                <span className="block text-xs text-[var(--muted)] truncate">
-                                  {wName} · {book.type}
-                                </span>
-                              </span>
-                              {priceNum && (
-                                <span className="text-xs font-semibold tabular-nums text-[var(--deep)] dark:text-[var(--gold)] shrink-0">
-                                  {formatBDT(priceNum)}
-                                </span>
-                              )}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-
-                {instantMatches.writers.length > 0 && (
-                  <div>
-                    <p className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--muted)] bg-[var(--surface-subtle)] border-y border-[var(--line)]">
-                      লেখক
-                    </p>
-                    <ul className="divide-y divide-[var(--line)]">
-                      {instantMatches.writers.map((w) => (
-                        <li key={w.id}>
-                          <button
-                            type="button"
-                            onClick={() => openWriterProfile(w.id)}
-                            className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
-                          >
-                            <span className="w-7 h-7 rounded-full bg-[var(--deep)] text-[var(--gold)] font-display text-sm grid place-items-center shrink-0">
-                              {w.name.trim()[0] || 'ল'}
-                            </span>
-                            <span className="flex-1 min-w-0">
-                              <span className="block font-display text-sm text-[var(--ink)] truncate">
-                                {w.name}
-                              </span>
-                              {w.role && (
-                                <span className="block text-xs text-[var(--muted)] truncate">
-                                  {w.role}
-                                </span>
-                              )}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
+            {searchDropdownPanel}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -1252,7 +1307,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="md:hidden px-4 pb-3">
+        <div ref={mobileSearchContainerRef} className="md:hidden px-4 pb-3 relative">
           <form
             onSubmit={handleSearchSubmit}
             className="flex items-center rounded-full border border-[var(--deep)]/40 bg-[var(--bg)] p-0.5"
@@ -1260,11 +1315,25 @@ export default function App() {
             <input
               type="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSearchFocused(true);
+              }}
               placeholder={bookCopy.searchPlaceholder}
               aria-label={bookCopy.searchPlaceholder}
               className="flex-1 h-8 px-3.5 text-sm bg-transparent text-[var(--ink)] border-0 focus:outline-none"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="খুঁজুন মুছে ফেলুন"
+                onClick={() => setSearch('')}
+                className="px-2 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="submit"
               aria-label="খুঁজুন"
@@ -1273,6 +1342,7 @@ export default function App() {
               <Search className="w-3.5 h-3.5" />
             </button>
           </form>
+          {searchDropdownPanel}
         </div>
       </header>
 
@@ -1617,8 +1687,58 @@ export default function App() {
 
                 {search.trim() && (
                   <p className="text-sm text-[var(--muted)] mb-5">
-                    “{search.trim()}” — {toBengaliDigits(filteredBooks.length)}টি বই পাওয়া গেছে
+                    “{search.trim()}” — {toBengaliDigits(filteredWriters.length)}জন লেখক ও{' '}
+                    {toBengaliDigits(filteredBooks.length)}টি বই পাওয়া গেছে
                   </p>
+                )}
+
+                {search.trim() && filteredWriters.length > 0 && (
+                  <div className="mb-8 space-y-3">
+                    <h3 className="font-display text-lg text-[var(--ink)] flex items-center gap-2">
+                      <Feather className="w-4 h-4 text-[var(--gold-ink)]" />
+                      <span>লেখক পরিচিতি ({toBengaliDigits(filteredWriters.length)})</span>
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {filteredWriters.map((writer) => {
+                        const count = bookCountByWriterId.get(writer.id) ?? 0;
+                        const subBits = [writer.role, writer.era, writer.birthPlace].filter(Boolean);
+                        return (
+                          <button
+                            key={writer.id}
+                            type="button"
+                            onClick={() => openWriterProfile(writer.id)}
+                            className="group bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] p-4 sm:p-5 text-left transition-colors cursor-pointer flex items-start gap-4"
+                          >
+                            <AuthorCircle name={writer.name} photoUrl={writer.photoUrl} size="sm" />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h4 className="font-display text-lg text-[var(--ink)] group-hover:text-[var(--gold-ink)] transition-colors">
+                                  {writer.name}
+                                </h4>
+                                <span className="text-xs text-[var(--gold-ink)] shrink-0">
+                                  {toBengaliDigits(count)}টি বই
+                                </span>
+                              </div>
+                              {subBits.length > 0 && (
+                                <p className="text-xs text-[var(--muted)] mt-0.5 truncate">
+                                  {subBits.join(' · ')}
+                                </p>
+                              )}
+                              {writer.bio && (
+                                <p className="text-xs sm:text-sm text-[var(--ink)]/85 mt-2 line-clamp-2 leading-relaxed">
+                                  {writer.bio}
+                                </p>
+                              )}
+                              <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--gold-ink)]">
+                                বিস্তারিত জীবনী ও বই দেখুন
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
 
                 {loadingCatalog ? (
@@ -1632,20 +1752,26 @@ export default function App() {
                     ))}
                   </div>
                 ) : filteredBooks.length === 0 ? (
-                  <div className="py-12 text-center border border-[var(--line)] bg-[var(--surface)]">
-                    <p className="text-[var(--muted)] mb-4">{bookCopy.emptyMessage}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearch('');
-                        setWishlistFilterActive(false);
-                        setActiveCategory('');
-                      }}
-                      className="px-4 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] hover:bg-[var(--gold)]/10 cursor-pointer"
-                    >
-                      {bookCopy.resetFilterLabel}
-                    </button>
-                  </div>
+                  search.trim() && filteredWriters.length > 0 ? (
+                    <p className="text-sm text-[var(--muted)] py-4 border-t border-[var(--line)]">
+                      এই অনুসন্ধানে আলাদা কোনো বই তালিকাভুক্ত পাওয়া যায়নি—উপরের লেখক পরিচিতি দেখুন।
+                    </p>
+                  ) : (
+                    <div className="py-12 text-center border border-[var(--line)] bg-[var(--surface)]">
+                      <p className="text-[var(--muted)] mb-4">{bookCopy.emptyMessage}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch('');
+                          setWishlistFilterActive(false);
+                          setActiveCategory('');
+                        }}
+                        className="px-4 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] hover:bg-[var(--gold)]/10 cursor-pointer"
+                      >
+                        {bookCopy.resetFilterLabel}
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10 sm:gap-x-7 sm:gap-y-12">
