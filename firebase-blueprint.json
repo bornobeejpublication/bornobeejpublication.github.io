@@ -212,6 +212,22 @@
           "pattern": "^(https://.*|http://.*|)$",
           "description": "External blog URL."
         },
+        "founder": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional founder-director and publisher name."
+        },
+        "facebookName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional Facebook page display name."
+        },
+        "facebookUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^(https://.*|http://.*|)$",
+          "description": "Optional Facebook page URL."
+        },
         "updatedBy": {
           "type": "string",
           "minLength": 1,
@@ -290,28 +306,121 @@
         }
       },
       "required": ["role", "createdAt"]
+    },
+    "AccessRole": {
+      "title": "AccessRole",
+      "description": "Email-keyed allowlist entry granting admin or moderator login access.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Lowercase verified Google email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator"],
+          "description": "Granted role level."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional note or name for this member."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["email", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Complete editable website copy, headings, labels, hero cover settings, and section visibility toggles stored at /siteInfo/content.",
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "object",
+          "description": "Brand name, tagline, logo URL, page title, copyright, header/nav labels."
+        },
+        "hero": {
+          "type": "object",
+          "description": "Hero headline, subtitle, CTA label, and the 3 fanned book cover labels & hex colors."
+        },
+        "books": {
+          "type": "object",
+          "description": "Books section heading, search placeholder, filter/empty states, and book detail modal labels."
+        },
+        "writers": {
+          "type": "object",
+          "description": "Writers directory and full writer profile page headings, labels, and side rail text."
+        },
+        "contact": {
+          "type": "object",
+          "description": "About heading, Contact heading, field labels, and blog button label."
+        },
+        "ui": {
+          "type": "object",
+          "description": "Login modal, account modal, bookmark, theme, and footer button labels."
+        },
+        "toggles": {
+          "type": "object",
+          "description": "Boolean visibility switches for sections, logo placements, hero covers, and blog button."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who last updated site content."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["brand", "hero", "books", "writers", "contact", "ui", "toggles", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
     "/writers/{writerId}": {
       "schema": { "$ref": "#/entities/Writer" },
-      "description": "Publicly readable author profiles; writable only by verified administrators."
+      "description": "Publicly readable author profiles; writable by authorized admins and moderators."
     },
     "/books/{bookId}": {
       "schema": { "$ref": "#/entities/Book" },
-      "description": "Publicly readable book catalog referencing /writers; writable only by verified administrators."
+      "description": "Publicly readable book catalog referencing /writers; writable by authorized admins and moderators."
     },
     "/siteInfo/{infoId}": {
       "schema": { "$ref": "#/entities/SiteInfo" },
-      "description": "Public publisher about/contact document (keyed as 'main'); writable only by verified administrators."
+      "description": "Public publisher config documents ('main' for about/contact details, 'content' for full-site CMS copy and toggles); writable only by verified administrators."
     },
     "/users/{userId}/bookmarks/{bookId}": {
       "schema": { "$ref": "#/entities/Bookmark" },
-      "description": "Private reading list bookmarks scoped exclusively to the owning user."
+      "description": "Private reading list bookmarks scoped exclusively to authorized staff owning the document."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
-      "description": "Role lookup documents for elevated publisher administrators."
+      "description": "Legacy UID-based admin role lookup documents."
+    },
+    "/accessRoles/{emailKey}": {
+      "schema": { "$ref": "#/entities/AccessRole" },
+      "description": "Email-keyed allowlist controlling who may log in as admin or moderator."
     }
   }
 }

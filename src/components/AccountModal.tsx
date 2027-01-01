@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
 import { Bookmark, LogOut, Moon, Settings2, Sun, Trash2, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { Bookmark as BookmarkRecord } from '../types';
+import type { AccessRoleType, Bookmark as BookmarkRecord, SiteContent } from '../types';
 
 interface AccountModalProps {
   open: boolean;
   user: User | null;
-  isAdmin: boolean;
+  role: AccessRoleType | null;
+  content: SiteContent;
+  isPrimaryAdmin: boolean;
   signingIn: boolean;
   authError: string | null;
   bookmarks: BookmarkRecord[];
@@ -23,7 +25,9 @@ interface AccountModalProps {
 export function AccountModal({
   open,
   user,
-  isAdmin,
+  role,
+  content,
+  isPrimaryAdmin,
   signingIn,
   authError,
   bookmarks,
@@ -52,7 +56,17 @@ export function AccountModal({
 
   if (!open) return null;
 
-  const initial = (user?.displayName || user?.email || 'প')[0].toUpperCase();
+  const ui = content.ui;
+  const initial = (user?.displayName || user?.email || 'অ')[0].toUpperCase();
+  const roleLabel = isPrimaryAdmin
+    ? ui.primaryAdminLabel
+    : role === 'admin'
+      ? ui.adminRoleLabel
+      : ui.moderatorRoleLabel;
+  const displayError =
+    authError && authError.includes('প্রবেশাধিকার নেই')
+      ? ui.unauthorizedMessage
+      : authError;
 
   return (
     <div
@@ -69,7 +83,7 @@ export function AccountModal({
         <button
           type="button"
           onClick={onClose}
-          aria-label="বন্ধ করুন"
+          aria-label={content.books.closeLabel}
           className="absolute top-4 right-4 p-2 text-[var(--muted)] hover:text-[var(--ink)] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
@@ -77,19 +91,26 @@ export function AccountModal({
 
         {!user ? (
           <div>
-            <h2 id="account-modal-title" className="font-display text-2xl mb-2">
-              লগইন
+            <div className="w-24 h-24 mx-auto mb-4 p-2 bg-white border border-[var(--line)] rounded-[2px] flex items-center justify-center">
+              <img
+                src={content.brand.logoUrl}
+                alt={content.brand.brandName}
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <h2 id="account-modal-title" className="font-display text-2xl mb-2 text-center">
+              {ui.loginModalTitle}
             </h2>
-            <p className="text-[var(--muted)] text-sm leading-relaxed mb-6">
-              আপনার পছন্দের বই সংরক্ষণ করতে বা প্রশাসনিক প্যানেল ব্যবহার করতে Google অ্যাকাউন্ট দিয়ে লগইন করুন।
+            <p className="text-[var(--muted)] text-sm leading-relaxed mb-6 text-center">
+              {ui.loginModalSubtitle}
             </p>
 
-            {authError && (
+            {displayError && (
               <p
                 role="alert"
-                className="text-sm text-[#8a2323] dark:text-[#f2a3a3] bg-[#fdf2f2] dark:bg-[#3a1a1a] border border-[#ebcaca] dark:border-[#632b2b] px-4 py-3 mb-5"
+                className="text-sm text-[#8a2323] dark:text-[#f2a3a3] bg-[#fdf2f2] dark:bg-[#3a1a1a] border border-[#ebcaca] dark:border-[#632b2b] px-4 py-3 mb-5 leading-relaxed"
               >
-                {authError}
+                {displayError}
               </p>
             )}
 
@@ -99,7 +120,7 @@ export function AccountModal({
               onClick={onSignIn}
               className="w-full py-2.5 px-5 bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] rounded-[2px] border border-[var(--gold)] transition-colors cursor-pointer disabled:opacity-60 font-medium"
             >
-              {signingIn ? 'লগইন হচ্ছে…' : 'Google দিয়ে লগইন করুন'}
+              {signingIn ? ui.verifyingLoginLabel : ui.googleLoginButton}
             </button>
           </div>
         ) : (
@@ -119,41 +140,35 @@ export function AccountModal({
               )}
               <div className="min-w-0">
                 <h2 id="account-modal-title" className="font-display text-xl truncate">
-                  {user.displayName || 'পাঠক'}
+                  {user.displayName || roleLabel}
                 </h2>
                 <p className="text-xs text-[var(--muted)] truncate">{user.email}</p>
-                {isAdmin && (
-                  <p className="text-xs text-[var(--gold-ink)] mt-0.5">প্রকাশনী সম্পাদক</p>
-                )}
+                <p className="text-xs text-[var(--gold-ink)] mt-0.5">{roleLabel}</p>
               </div>
             </div>
 
-            {isAdmin && (
-              <div className="py-4 border-b border-[var(--line)]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenAdmin();
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[var(--gold)] text-[#14231e] font-medium rounded-[2px] hover:brightness-95 transition cursor-pointer"
-                >
-                  <Settings2 className="w-4 h-4" />
-                  প্রকাশনী ব্যবস্থাপনা খুলুন
-                </button>
-              </div>
-            )}
+            <div className="py-4 border-b border-[var(--line)]">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAdmin();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[var(--gold)] text-[#14231e] font-medium rounded-[2px] hover:brightness-95 transition cursor-pointer"
+              >
+                <Settings2 className="w-4 h-4" />
+                {role === 'admin' ? ui.adminPanelButton : ui.moderatorPanelButton}
+              </button>
+            </div>
 
             <div className="py-5 border-b border-[var(--line)]">
               <div className="flex items-center gap-2 mb-3">
                 <Bookmark className="w-4 h-4 text-[var(--gold-ink)]" />
-                <h3 className="font-display text-lg">সংরক্ষিত বই</h3>
+                <h3 className="font-display text-lg">{ui.savedBooksHeading}</h3>
               </div>
 
               {bookmarks.length === 0 ? (
-                <p className="text-sm text-[var(--muted)]">
-                  এখনো কোনো বই সংরক্ষণ করা হয়নি। যেকোনো বইয়ের বিবরণ খুলে সংরক্ষণ করুন।
-                </p>
+                <p className="text-sm text-[var(--muted)]">{ui.emptyBookmarksMessage}</p>
               ) : (
                 <ul className="divide-y divide-[var(--line)]">
                   {bookmarks.map((bm) => (
@@ -199,7 +214,7 @@ export function AccountModal({
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-sm border border-[var(--line)] rounded-[2px] hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                {darkMode ? 'আলো মোড' : 'অন্ধকার মোড'}
+                {darkMode ? ui.lightModeLabel : ui.darkModeLabel}
               </button>
 
               <button
@@ -211,7 +226,7 @@ export function AccountModal({
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-sm border border-[var(--line)] text-[var(--ink)] rounded-[2px] hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <LogOut className="w-4 h-4" />
-                লগআউট
+                {ui.logoutLabel}
               </button>
             </div>
           </div>

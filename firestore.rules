@@ -24,8 +24,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
     function isOwner(uid) {
@@ -33,17 +44,208 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'bornobijwebsite@gmail.com';
+      return isVerified() && authEmail() == 'bornobijwebsite@gmail.com';
+    }
+
+    function hasAccessRole(emailKey) {
+      return exists(/databases/$(database)/documents/accessRoles/$(emailKey));
+    }
+
+    function roleOf(emailKey) {
+      return get(/databases/$(database)/documents/accessRoles/$(emailKey)).data.role;
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        isVerified() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || (hasAccessRole(authEmail()) && roleOf(authEmail()) == 'admin')
+        )
       );
+    }
+
+    function isModerator() {
+      return isVerified() && hasAccessRole(authEmail()) && roleOf(authEmail()) == 'moderator';
+    }
+
+    function isStaff() {
+      return isAdmin() || isModerator();
     }
 
     function isValidUrlOrEmpty(val) {
       return val is string && val.size() <= 300 && val.matches('^(https://.*|http://.*|)$');
+    }
+
+    function isValidAssetOrUrl(val) {
+      return val is string && val.size() <= 300 && val.matches('^(https://.*|http://.*|/assets/.*|)$');
+    }
+
+    function validStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function validHex(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidCmsBrand(m) {
+      return m is map
+        && m.keys().hasAll(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton'])
+        && m.keys().hasOnly(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton'])
+        && validStr(m.brandName, 100)
+        && validStr(m.tagline, 160)
+        && isValidAssetOrUrl(m.logoUrl)
+        && validStr(m.pageTitle, 120)
+        && validStr(m.copyrightText, 200)
+        && validStr(m.navBooks, 40)
+        && validStr(m.navWriters, 40)
+        && validStr(m.navAbout, 40)
+        && validStr(m.navContact, 40)
+        && validStr(m.loginButton, 40)
+        && validStr(m.adminButton, 40)
+        && validStr(m.moderatorButton, 40);
+    }
+
+    function isValidCmsHero(m) {
+      return m is map
+        && m.keys().hasAll(['headlineLine1', 'headlineLine2', 'subtitle', 'ctaLabel', 'stack1Label', 'stack1Color', 'stack2Label', 'stack2Color', 'stack3Label', 'stack3Color'])
+        && m.keys().hasOnly(['headlineLine1', 'headlineLine2', 'subtitle', 'ctaLabel', 'stack1Label', 'stack1Color', 'stack2Label', 'stack2Color', 'stack3Label', 'stack3Color'])
+        && validStr(m.headlineLine1, 100)
+        && validStr(m.headlineLine2, 100)
+        && validStr(m.subtitle, 400)
+        && validStr(m.ctaLabel, 60)
+        && validStr(m.stack1Label, 40)
+        && validHex(m.stack1Color)
+        && validStr(m.stack2Label, 40)
+        && validHex(m.stack2Color)
+        && validStr(m.stack3Label, 40)
+        && validHex(m.stack3Color);
+    }
+
+    function isValidCmsBooks(m) {
+      return m is map
+        && m.keys().hasAll(['heading', 'manageButton', 'searchPlaceholder', 'allCategoryLabel', 'emptyMessage', 'resetFilterLabel', 'editorNoteHeading', 'readMoreLabel', 'saveBookmarkLabel', 'savedBookmarkLabel', 'closeLabel', 'pagesSuffix', 'isbnLabel', 'editBookLabel'])
+        && m.keys().hasOnly(['heading', 'manageButton', 'searchPlaceholder', 'allCategoryLabel', 'emptyMessage', 'resetFilterLabel', 'editorNoteHeading', 'readMoreLabel', 'saveBookmarkLabel', 'savedBookmarkLabel', 'closeLabel', 'pagesSuffix', 'isbnLabel', 'editBookLabel'])
+        && validStr(m.heading, 100)
+        && validStr(m.manageButton, 80)
+        && validStr(m.searchPlaceholder, 100)
+        && validStr(m.allCategoryLabel, 40)
+        && validStr(m.emptyMessage, 240)
+        && validStr(m.resetFilterLabel, 60)
+        && validStr(m.editorNoteHeading, 80)
+        && validStr(m.readMoreLabel, 60)
+        && validStr(m.saveBookmarkLabel, 60)
+        && validStr(m.savedBookmarkLabel, 60)
+        && validStr(m.closeLabel, 40)
+        && validStr(m.pagesSuffix, 40)
+        && validStr(m.isbnLabel, 40)
+        && validStr(m.editBookLabel, 60);
+    }
+
+    function isValidCmsWritersPart1(m) {
+      return validStr(m.heading, 100)
+        && validStr(m.manageButton, 80)
+        && validStr(m.viewProfileLabel, 60)
+        && validStr(m.booksPrefix, 40)
+        && validStr(m.noBooksLabel, 80)
+        && validStr(m.backLabel, 80)
+        && validStr(m.copyLinkLabel, 40)
+        && validStr(m.copiedLinkLabel, 60)
+        && validStr(m.editProfileLabel, 60)
+        && validStr(m.summaryHeading, 80)
+        && validStr(m.birthDateLabel, 60)
+        && validStr(m.birthPlaceLabel, 60)
+        && validStr(m.deathDateLabel, 60)
+        && validStr(m.eraLabel, 60);
+    }
+
+    function isValidCmsWritersPart2(m) {
+      return validStr(m.roleLabel, 60)
+        && validStr(m.publishedCountLabel, 60)
+        && validStr(m.bioHeading, 100)
+        && validStr(m.expandBioLabel, 60)
+        && validStr(m.collapseBioLabel, 60)
+        && validStr(m.awardsHeading, 80)
+        && validStr(m.notableWorksHeading, 80)
+        && validStr(m.writerBooksHeading, 100)
+        && validStr(m.emptyWriterBooksMessage, 200)
+        && validStr(m.searchHeading, 80)
+        && validStr(m.searchPlaceholder, 100)
+        && validStr(m.emptySearchMessage, 160)
+        && validStr(m.sideNoteText, 300)
+        && validStr(m.sideNoteLinkLabel, 80);
+    }
+
+    function isValidCmsWriters(m) {
+      return m is map
+        && m.keys().hasAll(['heading', 'manageButton', 'viewProfileLabel', 'booksPrefix', 'noBooksLabel', 'backLabel', 'copyLinkLabel', 'copiedLinkLabel', 'editProfileLabel', 'summaryHeading', 'birthDateLabel', 'birthPlaceLabel', 'deathDateLabel', 'eraLabel', 'roleLabel', 'publishedCountLabel', 'bioHeading', 'expandBioLabel', 'collapseBioLabel', 'awardsHeading', 'notableWorksHeading', 'writerBooksHeading', 'emptyWriterBooksMessage', 'searchHeading', 'searchPlaceholder', 'emptySearchMessage', 'sideNoteText', 'sideNoteLinkLabel'])
+        && m.keys().hasOnly(['heading', 'manageButton', 'viewProfileLabel', 'booksPrefix', 'noBooksLabel', 'backLabel', 'copyLinkLabel', 'copiedLinkLabel', 'editProfileLabel', 'summaryHeading', 'birthDateLabel', 'birthPlaceLabel', 'deathDateLabel', 'eraLabel', 'roleLabel', 'publishedCountLabel', 'bioHeading', 'expandBioLabel', 'collapseBioLabel', 'awardsHeading', 'notableWorksHeading', 'writerBooksHeading', 'emptyWriterBooksMessage', 'searchHeading', 'searchPlaceholder', 'emptySearchMessage', 'sideNoteText', 'sideNoteLinkLabel'])
+        && isValidCmsWritersPart1(m)
+        && isValidCmsWritersPart2(m);
+    }
+
+    function isValidCmsContact(m) {
+      return m is map
+        && m.keys().hasAll(['aboutHeading', 'contactHeading', 'emailLabel', 'phoneLabel', 'addressLabel', 'blogButtonLabel'])
+        && m.keys().hasOnly(['aboutHeading', 'contactHeading', 'emailLabel', 'phoneLabel', 'addressLabel', 'blogButtonLabel'])
+        && validStr(m.aboutHeading, 100)
+        && validStr(m.contactHeading, 100)
+        && validStr(m.emailLabel, 40)
+        && validStr(m.phoneLabel, 40)
+        && validStr(m.addressLabel, 40)
+        && validStr(m.blogButtonLabel, 80);
+    }
+
+    function isValidCmsUI(m) {
+      return m is map
+        && m.keys().hasAll(['loginModalTitle', 'loginModalSubtitle', 'googleLoginButton', 'verifyingLoginLabel', 'unauthorizedMessage', 'adminPanelButton', 'moderatorPanelButton', 'savedBooksHeading', 'emptyBookmarksMessage', 'lightModeLabel', 'darkModeLabel', 'logoutLabel', 'footerEditLabel', 'primaryAdminLabel', 'adminRoleLabel', 'moderatorRoleLabel'])
+        && m.keys().hasOnly(['loginModalTitle', 'loginModalSubtitle', 'googleLoginButton', 'verifyingLoginLabel', 'unauthorizedMessage', 'adminPanelButton', 'moderatorPanelButton', 'savedBooksHeading', 'emptyBookmarksMessage', 'lightModeLabel', 'darkModeLabel', 'logoutLabel', 'footerEditLabel', 'primaryAdminLabel', 'adminRoleLabel', 'moderatorRoleLabel'])
+        && validStr(m.loginModalTitle, 100)
+        && validStr(m.loginModalSubtitle, 300)
+        && validStr(m.googleLoginButton, 80)
+        && validStr(m.verifyingLoginLabel, 60)
+        && validStr(m.unauthorizedMessage, 320)
+        && validStr(m.adminPanelButton, 80)
+        && validStr(m.moderatorPanelButton, 80)
+        && validStr(m.savedBooksHeading, 80)
+        && validStr(m.emptyBookmarksMessage, 200)
+        && validStr(m.lightModeLabel, 40)
+        && validStr(m.darkModeLabel, 40)
+        && validStr(m.logoutLabel, 40)
+        && validStr(m.footerEditLabel, 60)
+        && validStr(m.primaryAdminLabel, 60)
+        && validStr(m.adminRoleLabel, 40)
+        && validStr(m.moderatorRoleLabel, 40);
+    }
+
+    function isValidCmsToggles(m) {
+      return m is map
+        && m.keys().hasAll(['showHeroStack', 'showBooksSection', 'showWritersSection', 'showAboutSection', 'showContactSection', 'showBlogButton', 'showLogoInHeader', 'showLogoInAbout', 'showLogoInFooter', 'showAwardsAndNotable'])
+        && m.keys().hasOnly(['showHeroStack', 'showBooksSection', 'showWritersSection', 'showAboutSection', 'showContactSection', 'showBlogButton', 'showLogoInHeader', 'showLogoInAbout', 'showLogoInFooter', 'showAwardsAndNotable'])
+        && m.showHeroStack is bool
+        && m.showBooksSection is bool
+        && m.showWritersSection is bool
+        && m.showAboutSection is bool
+        && m.showContactSection is bool
+        && m.showBlogButton is bool
+        && m.showLogoInHeader is bool
+        && m.showLogoInAbout is bool
+        && m.showLogoInFooter is bool
+        && m.showAwardsAndNotable is bool;
+    }
+
+    function isValidSiteContent(data) {
+      return data.keys().hasAll(['brand', 'hero', 'books', 'writers', 'contact', 'ui', 'toggles', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['brand', 'hero', 'books', 'writers', 'contact', 'ui', 'toggles', 'updatedBy', 'updatedAt'])
+        && isValidCmsBrand(data.brand)
+        && isValidCmsHero(data.hero)
+        && isValidCmsBooks(data.books)
+        && isValidCmsWriters(data.writers)
+        && isValidCmsContact(data.contact)
+        && isValidCmsUI(data.ui)
+        && isValidCmsToggles(data.toggles)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedAt is timestamp;
     }
 
     // ---- Entity Validation Blueprints (synced with firebase-blueprint.json) ----
@@ -106,12 +308,15 @@ service cloud.firestore {
 
     function isValidSiteInfo(data) {
       return data.keys().hasAll(['about', 'email', 'phone', 'address', 'blogUrl', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'founder', 'facebookName', 'facebookUrl', 'updatedBy', 'updatedAt'])
         && data.about is string && data.about.size() >= 1 && data.about.size() <= 3000
         && data.email is string && data.email.size() <= 120
         && data.phone is string && data.phone.size() <= 60
         && data.address is string && data.address.size() <= 300
         && isValidUrlOrEmpty(data.blogUrl)
+        && (!('founder' in data) || (data.founder is string && data.founder.size() <= 120))
+        && (!('facebookName' in data) || (data.facebookName is string && data.facebookName.size() <= 100))
+        && (!('facebookUrl' in data) || isValidUrlOrEmpty(data.facebookUrl))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
         && data.updatedAt is timestamp;
     }
@@ -134,10 +339,21 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    // ---- Writers Collection (Public catalog, Admin write) ----
+    function isValidAccessRole(data) {
+      return data.keys().hasAll(['email', 'role', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'role', 'displayName', 'addedBy', 'createdAt', 'updatedAt'])
+        && isValidEmailKey(data.email)
+        && data.role in ['admin', 'moderator']
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100))
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 && data.addedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Writers Collection (Public read, Staff create/update, Admin delete) ----
     match /writers/{writerId} {
-      allow get: if isValidId(writerId) && (resource.data.isPublic == true || isAdmin());
-      allow list: if resource.data.isPublic == true || isAdmin();
+      allow get: if isValidId(writerId) && (resource.data.isPublic == true || isStaff());
+      allow list: if resource.data.isPublic == true || isStaff();
 
       allow create: if isVerified()
         && isValidId(writerId)
@@ -145,7 +361,7 @@ service cloud.firestore {
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && isStaff();
 
       allow update: if isVerified()
         && isValidId(writerId)
@@ -169,15 +385,15 @@ service cloud.firestore {
           'isPublic',
           'updatedAt'
         ])
-        && isAdmin();
+        && isStaff();
 
       allow delete: if isVerified() && isValidId(writerId) && isAdmin();
     }
 
-    // ---- Books Collection (Public catalog, Admin write) ----
+    // ---- Books Collection (Public read, Staff create/update, Admin delete) ----
     match /books/{bookId} {
-      allow get: if isValidId(bookId) && (resource.data.isPublic == true || isAdmin());
-      allow list: if resource.data.isPublic == true || isAdmin();
+      allow get: if isValidId(bookId) && (resource.data.isPublic == true || isStaff());
+      allow list: if resource.data.isPublic == true || isStaff();
 
       allow create: if isVerified()
         && isValidId(bookId)
@@ -185,7 +401,7 @@ service cloud.firestore {
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin()
+        && isStaff()
         && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
 
       allow update: if isVerified()
@@ -195,41 +411,52 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'isPublic', 'updatedAt'])
-        && isAdmin()
+        && isStaff()
         && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
 
       allow delete: if isVerified() && isValidId(bookId) && isAdmin();
     }
 
-    // ---- Public Site Info (About & Business Contact, single doc 'main') ----
+    // ---- Public Site Info ('main' for About/Contact, 'content' for full-site CMS copy & toggles) ----
     match /siteInfo/{infoId} {
-      allow get: if isValidId(infoId) && infoId == 'main';
+      allow get: if isValidId(infoId) && infoId in ['main', 'content'];
       allow list: if false;
 
       allow create: if isVerified()
         && isValidId(infoId)
-        && infoId == 'main'
-        && isValidSiteInfo(incoming())
+        && (
+          (infoId == 'main' && isValidSiteInfo(incoming()))
+          || (infoId == 'content' && isValidSiteContent(incoming()))
+        )
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
         && isAdmin();
 
       allow update: if isVerified()
         && isValidId(infoId)
-        && infoId == 'main'
-        && isValidSiteInfo(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'updatedBy', 'updatedAt'])
+        && (
+          (
+            infoId == 'main'
+            && isValidSiteInfo(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'founder', 'facebookName', 'facebookUrl', 'updatedBy', 'updatedAt'])
+          )
+          || (
+            infoId == 'content'
+            && isValidSiteContent(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['brand', 'hero', 'books', 'writers', 'contact', 'ui', 'toggles', 'updatedBy', 'updatedAt'])
+          )
+        )
         && isAdmin();
 
       allow delete: if false;
     }
 
-    // ---- Private User Bookmarks ----
+    // ---- Private Staff Bookmarks (Authorized Admin/Moderator owners only) ----
     match /users/{userId}/bookmarks/{bookId} {
-      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
-      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId) && isStaff();
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid && isStaff();
 
       allow create: if isValidId(userId)
         && isValidId(bookId)
@@ -238,14 +465,42 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().bookId == bookId
         && incoming().createdAt == request.time
+        && isStaff()
         && exists(/databases/$(database)/documents/books/$(bookId));
 
       allow update: if false;
 
-      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId) && isStaff();
     }
 
-    // ---- Admin Role Markers ----
+    // ---- Email-Keyed Admin & Moderator Allowlist ----
+    match /accessRoles/{emailKey} {
+      allow get: if isVerified() && isValidEmailKey(emailKey) && (authEmail() == emailKey || isAdmin());
+      allow list: if isVerified() && isAdmin();
+
+      allow create: if isVerified()
+        && isValidEmailKey(emailKey)
+        && isValidAccessRole(incoming())
+        && incoming().email == emailKey
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidEmailKey(emailKey)
+        && isValidAccessRole(incoming())
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidEmailKey(emailKey) && emailKey != 'bornobijwebsite@gmail.com' && isAdmin();
+    }
+
+    // ---- Legacy UID Admin Role Markers ----
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && (isOwner(adminUid) || isBootstrappedAdmin());
       allow list: if isBootstrappedAdmin();

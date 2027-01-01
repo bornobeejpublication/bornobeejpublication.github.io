@@ -13,16 +13,23 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  AccessRole,
+  AccessRoleType,
+  ADMIN_EMAIL,
+  ASSET_OR_URL_PATTERN,
   Book,
   Bookmark,
+  EMAIL_PATTERN,
   HEX_COLOR_PATTERN,
   ID_PATTERN,
   LIMITS,
   OperationType,
+  SiteContent,
   SiteInfo,
   URL_PATTERN,
   Writer,
 } from '../types';
+import { DEFAULT_LOGO_URL, DEFAULT_SITE_CONTENT, mergeSiteContent } from './defaultSiteContent';
 import { auth, db, handleFirestoreError } from './firebase';
 import { STARTER_BOOKS, STARTER_SITE_INFO, STARTER_WRITERS } from './seedData';
 
@@ -110,6 +117,17 @@ export async function fetchSiteInfo(): Promise<SiteInfo | null> {
     const snap = await getDoc(doc(db, 'siteInfo', 'main'));
     if (!snap.exists()) return null;
     return snap.data() as SiteInfo;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchSiteContent(): Promise<SiteContent | null> {
+  const path = 'siteInfo/content';
+  try {
+    const snap = await getDoc(doc(db, 'siteInfo', 'content'));
+    if (!snap.exists()) return null;
+    return mergeSiteContent(snap.data() as Partial<SiteContent>);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -348,6 +366,9 @@ export async function saveSiteInfo(input: Omit<SiteInfo, 'updatedBy' | 'updatedA
   const phone = clamp(input.phone, LIMITS.sitePhone);
   const address = clamp(input.address, LIMITS.siteAddress);
   const blogUrl = validateUrl(input.blogUrl);
+  const founder = clamp(input.founder ?? '', LIMITS.siteFounder);
+  const facebookName = clamp(input.facebookName ?? '', LIMITS.siteFacebookName);
+  const facebookUrl = validateUrl(input.facebookUrl ?? '');
 
   if (!about) throw new Error('প্রকাশনীর পরিচিতি লিখুন।');
 
@@ -359,9 +380,150 @@ export async function saveSiteInfo(input: Omit<SiteInfo, 'updatedBy' | 'updatedA
       phone,
       address,
       blogUrl,
+      founder,
+      facebookName,
+      facebookUrl,
       updatedBy: uid,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+function clampCmsHex(hex: string, fallback: string): string {
+  const trimmed = hex.trim();
+  return HEX_COLOR_PATTERN.test(trimmed) ? trimmed : fallback;
+}
+
+export async function saveSiteContent(input: SiteContent): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const logoUrl = clamp(input.brand.logoUrl, LIMITS.cmsLogoUrl);
+  if (logoUrl && !ASSET_OR_URL_PATTERN.test(logoUrl)) {
+    throw new Error('লোগোর লিঙ্ক অবশ্যই https://, http:// অথবা /assets/ দিয়ে শুরু হতে হবে।');
+  }
+
+  const d = DEFAULT_SITE_CONTENT;
+  const payload = {
+    brand: {
+      brandName: clamp(input.brand.brandName, LIMITS.cmsBrandName),
+      tagline: clamp(input.brand.tagline, LIMITS.cmsTagline),
+      logoUrl: logoUrl || DEFAULT_LOGO_URL,
+      pageTitle: clamp(input.brand.pageTitle, LIMITS.cmsPageTitle),
+      copyrightText: clamp(input.brand.copyrightText, LIMITS.cmsCopyright),
+      navBooks: clamp(input.brand.navBooks, LIMITS.cmsNavLabel),
+      navWriters: clamp(input.brand.navWriters, LIMITS.cmsNavLabel),
+      navAbout: clamp(input.brand.navAbout, LIMITS.cmsNavLabel),
+      navContact: clamp(input.brand.navContact, LIMITS.cmsNavLabel),
+      loginButton: clamp(input.brand.loginButton, LIMITS.cmsNavLabel),
+      adminButton: clamp(input.brand.adminButton, LIMITS.cmsNavLabel),
+      moderatorButton: clamp(input.brand.moderatorButton, LIMITS.cmsNavLabel),
+    },
+    hero: {
+      headlineLine1: clamp(input.hero.headlineLine1, LIMITS.cmsHeroLine),
+      headlineLine2: clamp(input.hero.headlineLine2, LIMITS.cmsHeroLine),
+      subtitle: clamp(input.hero.subtitle, LIMITS.cmsHeroSubtitle),
+      ctaLabel: clamp(input.hero.ctaLabel, LIMITS.cmsCta),
+      stack1Label: clamp(input.hero.stack1Label, LIMITS.cmsStackLabel),
+      stack1Color: clampCmsHex(input.hero.stack1Color, d.hero.stack1Color),
+      stack2Label: clamp(input.hero.stack2Label, LIMITS.cmsStackLabel),
+      stack2Color: clampCmsHex(input.hero.stack2Color, d.hero.stack2Color),
+      stack3Label: clamp(input.hero.stack3Label, LIMITS.cmsStackLabel),
+      stack3Color: clampCmsHex(input.hero.stack3Color, d.hero.stack3Color),
+    },
+    books: {
+      heading: clamp(input.books.heading, LIMITS.cmsHeading),
+      manageButton: clamp(input.books.manageButton, LIMITS.cmsManageButton),
+      searchPlaceholder: clamp(input.books.searchPlaceholder, LIMITS.cmsPlaceholder),
+      allCategoryLabel: clamp(input.books.allCategoryLabel, LIMITS.cmsShortLabel),
+      emptyMessage: clamp(input.books.emptyMessage, LIMITS.cmsEmptyLong),
+      resetFilterLabel: clamp(input.books.resetFilterLabel, LIMITS.cmsMedLabel),
+      editorNoteHeading: clamp(input.books.editorNoteHeading, LIMITS.cmsLongLabel),
+      readMoreLabel: clamp(input.books.readMoreLabel, LIMITS.cmsMedLabel),
+      saveBookmarkLabel: clamp(input.books.saveBookmarkLabel, LIMITS.cmsMedLabel),
+      savedBookmarkLabel: clamp(input.books.savedBookmarkLabel, LIMITS.cmsMedLabel),
+      closeLabel: clamp(input.books.closeLabel, LIMITS.cmsShortLabel),
+      pagesSuffix: clamp(input.books.pagesSuffix, LIMITS.cmsShortLabel),
+      isbnLabel: clamp(input.books.isbnLabel, LIMITS.cmsShortLabel),
+      editBookLabel: clamp(input.books.editBookLabel, LIMITS.cmsMedLabel),
+    },
+    writers: {
+      heading: clamp(input.writers.heading, LIMITS.cmsHeading),
+      manageButton: clamp(input.writers.manageButton, LIMITS.cmsManageButton),
+      viewProfileLabel: clamp(input.writers.viewProfileLabel, LIMITS.cmsMedLabel),
+      booksPrefix: clamp(input.writers.booksPrefix, LIMITS.cmsShortLabel),
+      noBooksLabel: clamp(input.writers.noBooksLabel, LIMITS.cmsLongLabel),
+      backLabel: clamp(input.writers.backLabel, LIMITS.cmsLongLabel),
+      copyLinkLabel: clamp(input.writers.copyLinkLabel, LIMITS.cmsShortLabel),
+      copiedLinkLabel: clamp(input.writers.copiedLinkLabel, LIMITS.cmsMedLabel),
+      editProfileLabel: clamp(input.writers.editProfileLabel, LIMITS.cmsMedLabel),
+      summaryHeading: clamp(input.writers.summaryHeading, LIMITS.cmsLongLabel),
+      birthDateLabel: clamp(input.writers.birthDateLabel, LIMITS.cmsMedLabel),
+      birthPlaceLabel: clamp(input.writers.birthPlaceLabel, LIMITS.cmsMedLabel),
+      deathDateLabel: clamp(input.writers.deathDateLabel, LIMITS.cmsMedLabel),
+      eraLabel: clamp(input.writers.eraLabel, LIMITS.cmsMedLabel),
+      roleLabel: clamp(input.writers.roleLabel, LIMITS.cmsMedLabel),
+      publishedCountLabel: clamp(input.writers.publishedCountLabel, LIMITS.cmsMedLabel),
+      bioHeading: clamp(input.writers.bioHeading, LIMITS.cmsHeading),
+      expandBioLabel: clamp(input.writers.expandBioLabel, LIMITS.cmsMedLabel),
+      collapseBioLabel: clamp(input.writers.collapseBioLabel, LIMITS.cmsMedLabel),
+      awardsHeading: clamp(input.writers.awardsHeading, LIMITS.cmsLongLabel),
+      notableWorksHeading: clamp(input.writers.notableWorksHeading, LIMITS.cmsLongLabel),
+      writerBooksHeading: clamp(input.writers.writerBooksHeading, LIMITS.cmsHeading),
+      emptyWriterBooksMessage: clamp(input.writers.emptyWriterBooksMessage, LIMITS.cmsEmptyMed),
+      searchHeading: clamp(input.writers.searchHeading, LIMITS.cmsLongLabel),
+      searchPlaceholder: clamp(input.writers.searchPlaceholder, LIMITS.cmsPlaceholder),
+      emptySearchMessage: clamp(input.writers.emptySearchMessage, LIMITS.cmsEmptyShort),
+      sideNoteText: clamp(input.writers.sideNoteText, LIMITS.cmsSideNote),
+      sideNoteLinkLabel: clamp(input.writers.sideNoteLinkLabel, LIMITS.cmsLongLabel),
+    },
+    contact: {
+      aboutHeading: clamp(input.contact.aboutHeading, LIMITS.cmsHeading),
+      contactHeading: clamp(input.contact.contactHeading, LIMITS.cmsHeading),
+      emailLabel: clamp(input.contact.emailLabel, LIMITS.cmsShortLabel),
+      phoneLabel: clamp(input.contact.phoneLabel, LIMITS.cmsShortLabel),
+      addressLabel: clamp(input.contact.addressLabel, LIMITS.cmsShortLabel),
+      blogButtonLabel: clamp(input.contact.blogButtonLabel, LIMITS.cmsLongLabel),
+    },
+    ui: {
+      loginModalTitle: clamp(input.ui.loginModalTitle, LIMITS.cmsHeading),
+      loginModalSubtitle: clamp(input.ui.loginModalSubtitle, LIMITS.cmsModalSubtitle),
+      googleLoginButton: clamp(input.ui.googleLoginButton, LIMITS.cmsLongLabel),
+      verifyingLoginLabel: clamp(input.ui.verifyingLoginLabel, LIMITS.cmsMedLabel),
+      unauthorizedMessage: clamp(input.ui.unauthorizedMessage, LIMITS.cmsUnauthorized),
+      adminPanelButton: clamp(input.ui.adminPanelButton, LIMITS.cmsLongLabel),
+      moderatorPanelButton: clamp(input.ui.moderatorPanelButton, LIMITS.cmsLongLabel),
+      savedBooksHeading: clamp(input.ui.savedBooksHeading, LIMITS.cmsLongLabel),
+      emptyBookmarksMessage: clamp(input.ui.emptyBookmarksMessage, LIMITS.cmsEmptyMed),
+      lightModeLabel: clamp(input.ui.lightModeLabel, LIMITS.cmsShortLabel),
+      darkModeLabel: clamp(input.ui.darkModeLabel, LIMITS.cmsShortLabel),
+      logoutLabel: clamp(input.ui.logoutLabel, LIMITS.cmsShortLabel),
+      footerEditLabel: clamp(input.ui.footerEditLabel, LIMITS.cmsMedLabel),
+      primaryAdminLabel: clamp(input.ui.primaryAdminLabel, LIMITS.cmsMedLabel),
+      adminRoleLabel: clamp(input.ui.adminRoleLabel, LIMITS.cmsShortLabel),
+      moderatorRoleLabel: clamp(input.ui.moderatorRoleLabel, LIMITS.cmsShortLabel),
+    },
+    toggles: {
+      showHeroStack: Boolean(input.toggles.showHeroStack),
+      showBooksSection: Boolean(input.toggles.showBooksSection),
+      showWritersSection: Boolean(input.toggles.showWritersSection),
+      showAboutSection: Boolean(input.toggles.showAboutSection),
+      showContactSection: Boolean(input.toggles.showContactSection),
+      showBlogButton: Boolean(input.toggles.showBlogButton),
+      showLogoInHeader: Boolean(input.toggles.showLogoInHeader),
+      showLogoInAbout: Boolean(input.toggles.showLogoInAbout),
+      showLogoInFooter: Boolean(input.toggles.showLogoInFooter),
+      showAwardsAndNotable: Boolean(input.toggles.showAwardsAndNotable),
+    },
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  };
+
+  const path = 'siteInfo/content';
+  try {
+    await setDoc(doc(db, 'siteInfo', 'content'), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -422,11 +584,90 @@ export async function seedStarterCatalog(): Promise<void> {
       phone: STARTER_SITE_INFO.phone,
       address: STARTER_SITE_INFO.address,
       blogUrl: STARTER_SITE_INFO.blogUrl,
+      founder: STARTER_SITE_INFO.founder ?? '',
+      facebookName: STARTER_SITE_INFO.facebookName ?? '',
+      facebookUrl: STARTER_SITE_INFO.facebookUrl ?? '',
       updatedBy: uid,
       updatedAt: serverTimestamp(),
     });
     await bookAndSiteBatch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'writers+books+siteInfo');
+  }
+}
+
+export async function fetchAccessRoles(): Promise<AccessRole[]> {
+  const path = 'accessRoles';
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as AccessRole);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveAccessRole(input: {
+  email: string;
+  role: AccessRoleType;
+  displayName?: string;
+  isUpdate?: boolean;
+}): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('প্রথমে লগইন করুন।');
+
+  const email = clamp(input.email.toLowerCase(), LIMITS.accessEmail);
+  const displayName = clamp(input.displayName ?? '', LIMITS.accessDisplayName);
+
+  if (!EMAIL_PATTERN.test(email)) {
+    throw new Error('একটি সঠিক ইমেইল ঠিকানা লিখুন।');
+  }
+  if (email === ADMIN_EMAIL.toLowerCase()) {
+    throw new Error('প্রধান অ্যাডমিনের অনুমতি পরিবর্তন করা যাবে না।');
+  }
+
+  const ref = doc(db, 'accessRoles', email);
+  const path = `accessRoles/${email}`;
+  try {
+    if (input.isUpdate) {
+      await updateDoc(ref, {
+        role: input.role,
+        displayName,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        await updateDoc(ref, {
+          role: input.role,
+          displayName,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          email,
+          role: input.role,
+          displayName,
+          addedBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, input.isUpdate ? OperationType.UPDATE : OperationType.WRITE, path);
+  }
+}
+
+export async function removeAccessRole(emailRaw: string): Promise<void> {
+  const email = emailRaw.trim().toLowerCase();
+  if (email === ADMIN_EMAIL.toLowerCase()) {
+    throw new Error('প্রধান অ্যাডমিনের অ্যাক্সেস সরানো যাবে না।');
+  }
+  const path = `accessRoles/${email}`;
+  try {
+    await deleteDoc(doc(db, 'accessRoles', email));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

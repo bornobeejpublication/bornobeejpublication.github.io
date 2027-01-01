@@ -3,11 +3,11 @@
 ## 1. Data Invariants
 1. **Default Deny**: Every unmatched path is denied (`allow read, write: if false;`).
 2. **Writer-Book Referential Integrity**: Every `/books/{bookId}` document created or updated MUST reference an existing `/writers/{writerId}` document via `exists()`.
-3. **Admin-Only Catalog Mutations**: Only a verified administrator (`request.auth.token.email == 'bornobijwebsite@gmail.com' && request.auth.token.email_verified == true`, or an existing `/admins/{uid}` document with verified email) can create, update, or delete `/writers`, `/books`, and `/siteInfo`.
-4. **Public Catalog Scoping**: `allow list` on `/writers` and `/books` strictly enforces `resource.data.isPublic == true || isAdmin()`, preventing unpublished drafts from ever leaking via unfiltered queries.
-5. **Private Bookmark Isolation**: `/users/{userId}/bookmarks/{bookId}` can ONLY be read, listed, created, updated, or deleted by `userId == request.auth.uid` with `email_verified == true`. List queries explicitly enforce `resource.data.userId == request.auth.uid`.
+3. **Role-Based Catalog & CMS Mutations**: Verified primary admin (`bornobijwebsite@gmail.com`) and `/accessRoles` `admin` entries hold full CRUD on `/writers`, `/books`, `/siteInfo/main`, `/siteInfo/content`, and `/accessRoles`. Verified `moderator` entries may create/update `/writers` and `/books` and save private bookmarks, but cannot delete catalog records, edit `/siteInfo/*`, or manage `/accessRoles`.
+4. **Public Catalog Scoping**: `allow list` on `/writers` and `/books` strictly enforces `resource.data.isPublic == true || isStaff()`, preventing unpublished drafts from ever leaking via unfiltered queries.
+5. **Private Bookmark Isolation**: `/users/{userId}/bookmarks/{bookId}` can ONLY be read, listed, created, or deleted by `userId == request.auth.uid` with `email_verified == true` and `isStaff()`. List queries explicitly enforce `resource.data.userId == request.auth.uid`.
 6. **Temporal & Immutable Integrity**: `createdAt` and `createdBy` cannot be altered after creation; `createdAt` on create and `updatedAt` on update must equal `request.time`.
-7. **Strict Keys & Volumetric Limits**: Every write runs `isValid[Entity]()` checking `hasAll`, `hasOnly`, exact types, regex patterns, and `.size()` limits synced with `firebase-blueprint.json`.
+7. **Strict Keys & Volumetric Limits**: Every write runs `isValid[Entity]()` (including `isValidSiteContent` for `/siteInfo/content`) checking `hasAll`, `hasOnly`, exact types, regex patterns (`https://`, `http://`, `/assets/.*`, hex colors), and `.size()` limits synced with `firebase-blueprint.json`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Book Create** (`POST /books/b1` with `auth: null`): Denied by `isAdmin()`.

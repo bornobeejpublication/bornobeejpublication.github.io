@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { Bookmark, BookmarkCheck, ExternalLink, Pencil, X } from 'lucide-react';
-import type { Book, Writer } from '../types';
+import type { Book, SiteContent, Writer } from '../types';
 import { BookCover } from './BookCover';
 
 interface BookDetailModalProps {
   book: Book | null;
   writer: Writer | null;
+  content: SiteContent;
   isSaved: boolean;
   isAdmin: boolean;
   isSignedIn: boolean;
@@ -14,12 +15,12 @@ interface BookDetailModalProps {
   onToggleBookmark: (book: Book, writerName: string) => void;
   onEditBook: (book: Book) => void;
   onViewWriter: (writerId: string) => void;
-  onRequestLogin: () => void;
 }
 
 export function BookDetailModal({
   book,
   writer,
+  content,
   isSaved,
   isAdmin,
   isSignedIn,
@@ -28,7 +29,6 @@ export function BookDetailModal({
   onToggleBookmark,
   onEditBook,
   onViewWriter,
-  onRequestLogin,
 }: BookDetailModalProps) {
   useEffect(() => {
     if (!book) return;
@@ -46,12 +46,13 @@ export function BookDetailModal({
 
   if (!book) return null;
 
+  const labels = content.books;
   const writerName = writer?.name ?? 'অজ্ঞাত লেখক';
   const metaItems = [
     writerName,
     book.type,
     book.year?.trim(),
-    book.pages?.trim() ? `${book.pages.trim()} পৃষ্ঠা` : '',
+    book.pages?.trim() ? `${book.pages.trim()} ${labels.pagesSuffix}` : '',
   ].filter(Boolean);
 
   return (
@@ -69,7 +70,7 @@ export function BookDetailModal({
         <button
           type="button"
           onClick={onClose}
-          aria-label="বন্ধ করুন"
+          aria-label={labels.closeLabel}
           className="absolute top-4 right-4 p-2 text-[var(--muted)] hover:text-[var(--ink)] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
@@ -110,47 +111,38 @@ export function BookDetailModal({
 
             {book.isbn && (
               <p className="text-xs text-[var(--muted)] tabular-nums mb-4">
-                ISBN: {book.isbn}
+                {labels.isbnLabel}: {book.isbn}
               </p>
             )}
 
             <p className="text-[var(--ink)] leading-relaxed mb-6">{book.about}</p>
 
             <div className="border-t border-[var(--line)] pt-5 mb-6">
-              <h3 className="font-display text-lg text-[var(--gold-ink)] mb-2">সম্পাদকের নোট</h3>
+              <h3 className="font-display text-lg text-[var(--gold-ink)] mb-2">
+                {labels.editorNoteHeading}
+              </h3>
               <p className="text-[var(--muted)] leading-relaxed">{book.note}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {!book.isPreview && (
-                isSignedIn ? (
-                  <button
-                    type="button"
-                    disabled={bookmarkBusy}
-                    onClick={() => onToggleBookmark(book, writerName)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm border rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
-                      isSaved
-                        ? 'bg-[var(--deep)] text-[#f1f5f2] border-[var(--deep)]'
-                        : 'bg-transparent text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
-                    }`}
-                  >
-                    {isSaved ? (
-                      <BookmarkCheck className="w-4 h-4" />
-                    ) : (
-                      <Bookmark className="w-4 h-4" />
-                    )}
-                    {isSaved ? 'সংরক্ষিত আছে' : 'সংরক্ষণ করুন'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onRequestLogin}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] text-[var(--ink)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
+              {!book.isPreview && isSignedIn && (
+                <button
+                  type="button"
+                  disabled={bookmarkBusy}
+                  onClick={() => onToggleBookmark(book, writerName)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm border rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                    isSaved
+                      ? 'bg-[var(--deep)] text-[#f1f5f2] border-[var(--deep)]'
+                      : 'bg-transparent text-[var(--ink)] border-[var(--line)] hover:border-[var(--gold)]'
+                  }`}
+                >
+                  {isSaved ? (
+                    <BookmarkCheck className="w-4 h-4" />
+                  ) : (
                     <Bookmark className="w-4 h-4" />
-                    সংরক্ষণে লগইন করুন
-                  </button>
-                )
+                  )}
+                  {isSaved ? labels.savedBookmarkLabel : labels.saveBookmarkLabel}
+                </button>
               )}
 
               {book.readUrl && (
@@ -160,7 +152,7 @@ export function BookDetailModal({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm bg-[var(--gold)] text-[#14231e] font-medium rounded-[2px] hover:brightness-95 transition whitespace-nowrap shrink-0"
                 >
-                  বিস্তারিত পড়ুন
+                  {labels.readMoreLabel}
                   <ExternalLink className="w-4 h-4" />
                 </a>
               )}
@@ -175,7 +167,7 @@ export function BookDetailModal({
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm border border-[var(--gold)] text-[var(--gold-ink)] rounded-[2px] hover:bg-[var(--gold)]/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Pencil className="w-4 h-4" />
-                  সম্পাদনা করুন
+                  {labels.editBookLabel}
                 </button>
               )}
 
@@ -184,7 +176,7 @@ export function BookDetailModal({
                 onClick={onClose}
                 className="inline-flex items-center px-4 py-2 text-sm border border-[var(--line)] text-[var(--ink)] rounded-[2px] hover:bg-[var(--surface-subtle)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                বন্ধ করুন
+                {labels.closeLabel}
               </button>
             </div>
           </div>

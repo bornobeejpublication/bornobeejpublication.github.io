@@ -97,9 +97,12 @@ export const STARTER_BOOKS: Book[] = [
 export const STARTER_SITE_INFO: SiteInfo = {
   about:
     'বর্ণবীজ প্রকাশনী বাংলা ভাষা ও সাহিত্যের প্রতি ভালোবাসা থেকে গড়ে ওঠা একটি স্বাধীন প্রকাশনা উদ্যোগ। আমাদের বিশ্বাস—প্রতিটি সৎ বর্ণে একটি বীজ লুকিয়ে থাকে, আর যত্নশীল সম্পাদনা ও নির্মাণের মধ্য দিয়ে সেই বীজই একদিন পাঠকের হাতে হয়ে ওঠে একটি বই। প্রশাসনিক প্যানেল থেকে প্রকাশনীর পূর্ণাঙ্গ পরিচয়, শুরুর গল্প ও লক্ষ্য হালনাগাদ করা যাবে।',
-  email: 'bornobijwebsite@gmail.com',
-  phone: 'ফোন নম্বর যুক্ত করুন',
-  address: 'অফিসের ঠিকানা যুক্ত করুন',
+  email: 'bornobeejpublications@gmail.com',
+  phone: '01330-950771',
+  address: 'ময়মনসিংহ | নেত্রকোণা- ২৪১০',
+  founder: 'মো.সারোয়ার হোসেন',
+  facebookName: 'বর্ণবীজ প্রকাশনী',
+  facebookUrl: '',
   blogUrl: 'https://bornobeejpublications.blogspot.com/',
   isPreview: true,
 };

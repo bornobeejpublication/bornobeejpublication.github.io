@@ -1,8 +1,10 @@
 export const ADMIN_EMAIL = 'bornobijwebsite@gmail.com';
 
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+export const EMAIL_PATTERN = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 export const URL_PATTERN = /^(https:\/\/.*|http:\/\/.*|)$/;
+export const ASSET_OR_URL_PATTERN = /^(https:\/\/.*|http:\/\/.*|\/assets\/.*|)$/;
 
 /** Volumetric limits synced verbatim with firebase-blueprint.json & firestore.rules */
 export const LIMITS = {
@@ -31,6 +33,33 @@ export const LIMITS = {
   sitePhone: 60,
   siteAddress: 300,
   blogUrl: 300,
+  siteFounder: 120,
+  siteFacebookName: 100,
+  siteFacebookUrl: 300,
+  accessEmail: 120,
+  accessDisplayName: 100,
+  cmsBrandName: 100,
+  cmsTagline: 160,
+  cmsLogoUrl: 300,
+  cmsPageTitle: 120,
+  cmsCopyright: 200,
+  cmsNavLabel: 40,
+  cmsHeroLine: 100,
+  cmsHeroSubtitle: 400,
+  cmsCta: 60,
+  cmsStackLabel: 40,
+  cmsHeading: 100,
+  cmsManageButton: 80,
+  cmsPlaceholder: 100,
+  cmsShortLabel: 40,
+  cmsMedLabel: 60,
+  cmsLongLabel: 80,
+  cmsEmptyShort: 160,
+  cmsEmptyMed: 200,
+  cmsEmptyLong: 240,
+  cmsSideNote: 300,
+  cmsModalSubtitle: 300,
+  cmsUnauthorized: 320,
 } as const;
 
 export const COVER_COLORS = [
@@ -92,9 +121,141 @@ export interface SiteInfo {
   phone: string;
   address: string;
   blogUrl: string;
+  founder?: string;
+  facebookName?: string;
+  facebookUrl?: string;
   updatedBy?: string;
   updatedAt?: unknown;
   isPreview?: boolean;
+}
+
+export interface SiteContentBrand {
+  brandName: string;
+  tagline: string;
+  logoUrl: string;
+  pageTitle: string;
+  copyrightText: string;
+  navBooks: string;
+  navWriters: string;
+  navAbout: string;
+  navContact: string;
+  loginButton: string;
+  adminButton: string;
+  moderatorButton: string;
+}
+
+export interface SiteContentHero {
+  headlineLine1: string;
+  headlineLine2: string;
+  subtitle: string;
+  ctaLabel: string;
+  stack1Label: string;
+  stack1Color: string;
+  stack2Label: string;
+  stack2Color: string;
+  stack3Label: string;
+  stack3Color: string;
+}
+
+export interface SiteContentBooks {
+  heading: string;
+  manageButton: string;
+  searchPlaceholder: string;
+  allCategoryLabel: string;
+  emptyMessage: string;
+  resetFilterLabel: string;
+  editorNoteHeading: string;
+  readMoreLabel: string;
+  saveBookmarkLabel: string;
+  savedBookmarkLabel: string;
+  closeLabel: string;
+  pagesSuffix: string;
+  isbnLabel: string;
+  editBookLabel: string;
+}
+
+export interface SiteContentWriters {
+  heading: string;
+  manageButton: string;
+  viewProfileLabel: string;
+  booksPrefix: string;
+  noBooksLabel: string;
+  backLabel: string;
+  copyLinkLabel: string;
+  copiedLinkLabel: string;
+  editProfileLabel: string;
+  summaryHeading: string;
+  birthDateLabel: string;
+  birthPlaceLabel: string;
+  deathDateLabel: string;
+  eraLabel: string;
+  roleLabel: string;
+  publishedCountLabel: string;
+  bioHeading: string;
+  expandBioLabel: string;
+  collapseBioLabel: string;
+  awardsHeading: string;
+  notableWorksHeading: string;
+  writerBooksHeading: string;
+  emptyWriterBooksMessage: string;
+  searchHeading: string;
+  searchPlaceholder: string;
+  emptySearchMessage: string;
+  sideNoteText: string;
+  sideNoteLinkLabel: string;
+}
+
+export interface SiteContentContact {
+  aboutHeading: string;
+  contactHeading: string;
+  emailLabel: string;
+  phoneLabel: string;
+  addressLabel: string;
+  blogButtonLabel: string;
+}
+
+export interface SiteContentUI {
+  loginModalTitle: string;
+  loginModalSubtitle: string;
+  googleLoginButton: string;
+  verifyingLoginLabel: string;
+  unauthorizedMessage: string;
+  adminPanelButton: string;
+  moderatorPanelButton: string;
+  savedBooksHeading: string;
+  emptyBookmarksMessage: string;
+  lightModeLabel: string;
+  darkModeLabel: string;
+  logoutLabel: string;
+  footerEditLabel: string;
+  primaryAdminLabel: string;
+  adminRoleLabel: string;
+  moderatorRoleLabel: string;
+}
+
+export interface SiteContentToggles {
+  showHeroStack: boolean;
+  showBooksSection: boolean;
+  showWritersSection: boolean;
+  showAboutSection: boolean;
+  showContactSection: boolean;
+  showBlogButton: boolean;
+  showLogoInHeader: boolean;
+  showLogoInAbout: boolean;
+  showLogoInFooter: boolean;
+  showAwardsAndNotable: boolean;
+}
+
+export interface SiteContent {
+  brand: SiteContentBrand;
+  hero: SiteContentHero;
+  books: SiteContentBooks;
+  writers: SiteContentWriters;
+  contact: SiteContentContact;
+  ui: SiteContentUI;
+  toggles: SiteContentToggles;
+  updatedBy?: string;
+  updatedAt?: unknown;
 }
 
 export interface Bookmark {
@@ -105,6 +266,17 @@ export interface Bookmark {
   writerName: string;
   color: string;
   createdAt?: unknown;
+}
+
+export type AccessRoleType = 'admin' | 'moderator';
+
+export interface AccessRole {
+  email: string;
+  role: AccessRoleType;
+  displayName?: string;
+  addedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export enum OperationType {

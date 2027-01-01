@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Link2, Pencil, Search } from 'lucide-react';
-import type { Book, Writer } from '../types';
+import type { Book, SiteContent, Writer } from '../types';
 import { BookCover } from './BookCover';
 import { WriterPortrait } from './WriterPortrait';
 
@@ -8,6 +8,7 @@ interface WriterProfilePageProps {
   writer: Writer;
   allWriters: Writer[];
   books: Book[];
+  content: SiteContent;
   isAdmin: boolean;
   onBack: () => void;
   onSelectWriter: (writerId: string) => void;
@@ -27,12 +28,15 @@ export function WriterProfilePage({
   writer,
   allWriters,
   books,
+  content,
   isAdmin,
   onBack,
   onSelectWriter,
   onSelectBook,
   onEditWriter,
 }: WriterProfilePageProps) {
+  const labels = content.writers;
+  const showAwardsAndNotable = content.toggles.showAwardsAndNotable;
   const [expanded, setExpanded] = useState(true);
   const [copied, setCopied] = useState(false);
   const [sideQuery, setSideQuery] = useState('');
@@ -55,26 +59,26 @@ export function WriterProfilePage({
   const factRows = useMemo(() => {
     const rows: Array<{ label: string; value: string; tabular?: boolean }> = [];
     if (writer.birthDate?.trim()) {
-      rows.push({ label: 'জন্ম তারিখ', value: writer.birthDate.trim(), tabular: true });
+      rows.push({ label: labels.birthDateLabel, value: writer.birthDate.trim(), tabular: true });
     }
     if (writer.birthPlace?.trim()) {
-      rows.push({ label: 'জন্মস্থান', value: writer.birthPlace.trim() });
+      rows.push({ label: labels.birthPlaceLabel, value: writer.birthPlace.trim() });
     }
     if (writer.deathDate?.trim()) {
-      rows.push({ label: 'মৃত্যু', value: writer.deathDate.trim(), tabular: true });
+      rows.push({ label: labels.deathDateLabel, value: writer.deathDate.trim(), tabular: true });
     } else if (writer.era?.trim() && !writer.birthDate?.trim()) {
-      rows.push({ label: 'সময়কাল', value: writer.era.trim(), tabular: true });
+      rows.push({ label: labels.eraLabel, value: writer.era.trim(), tabular: true });
     }
     if (writer.role?.trim()) {
-      rows.push({ label: 'পরিচয়', value: writer.role.trim() });
+      rows.push({ label: labels.roleLabel, value: writer.role.trim() });
     }
     rows.push({
-      label: 'প্রকাশিত বই',
+      label: labels.publishedCountLabel,
       value: `${writerBooks.length}টি`,
       tabular: true,
     });
     return rows;
-  }, [writer, writerBooks.length]);
+  }, [writer, writerBooks.length, labels]);
 
   const filteredWriters = useMemo(() => {
     const q = sideQuery.trim().toLowerCase();
@@ -109,7 +113,7 @@ export function WriterProfilePage({
               className="inline-flex items-center gap-2 text-sm text-[#d6e3dc] hover:text-[var(--gold)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              লেখক তালিকায় ফিরুন
+              {labels.backLabel}
             </button>
 
             <div className="flex items-center gap-3">
@@ -119,7 +123,7 @@ export function WriterProfilePage({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-[#d6e3dc]/35 text-[#e8f0eb] hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                {copied ? 'লিঙ্ক কপি হয়েছে' : 'লিঙ্ক কপি'}
+                {copied ? labels.copiedLinkLabel : labels.copyLinkLabel}
               </button>
 
               {isAdmin && (
@@ -129,7 +133,7 @@ export function WriterProfilePage({
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-[var(--gold)] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-[#14231e] rounded-[2px] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  প্রোফাইল সম্পাদনা
+                  {labels.editProfileLabel}
                 </button>
               )}
             </div>
@@ -169,7 +173,7 @@ export function WriterProfilePage({
 
             <div className="flex-1 w-full min-w-0">
               <h2 className="font-display text-xl text-[var(--gold-ink)] mb-4">
-                সংক্ষিপ্ত পরিচিতি
+                {labels.summaryHeading}
               </h2>
               <dl className="divide-y divide-[var(--line)] border-t border-b border-[var(--line)] bg-[var(--surface)]">
                 {factRows.map((row) => (
@@ -193,7 +197,7 @@ export function WriterProfilePage({
           <section aria-labelledby="bio-heading" className="pt-10 pb-10 border-b border-[var(--line)]">
             <div className="flex items-center gap-4 mb-6">
               <h2 id="bio-heading" className="font-display text-2xl sm:text-[1.75rem] shrink-0">
-                জীবন ও সাহিত্যকর্ম
+                {labels.bioHeading}
               </h2>
               <span className="flex-1 h-px bg-[var(--gold)]/65" aria-hidden="true" />
             </div>
@@ -213,18 +217,18 @@ export function WriterProfilePage({
                   onClick={() => setExpanded((prev) => !prev)}
                   className="text-sm text-[var(--gold-ink)] hover:underline underline-offset-4 cursor-pointer"
                 >
-                  {expanded ? 'সংক্ষিপ্ত করুন' : 'বিস্তারিত পড়ুন'}
+                  {expanded ? labels.collapseBioLabel : labels.expandBioLabel}
                 </button>
               </div>
             )}
           </section>
 
           {/* Awards & Notable Works */}
-          {(awardList.length > 0 || notableList.length > 0) && (
+          {showAwardsAndNotable && (awardList.length > 0 || notableList.length > 0) && (
             <section className="pt-10 pb-10 border-b border-[var(--line)] grid grid-cols-1 md:grid-cols-2 gap-10">
               {awardList.length > 0 && (
                 <div>
-                  <h2 className="font-display text-2xl mb-4">সম্মাননা ও পুরস্কার</h2>
+                  <h2 className="font-display text-2xl mb-4">{labels.awardsHeading}</h2>
                   <ul className="divide-y divide-[var(--line)] border-t border-b border-[var(--line)]">
                     {awardList.map((award) => (
                       <li key={award} className="py-2.5 text-[0.98rem] text-[var(--ink)]">
@@ -237,7 +241,7 @@ export function WriterProfilePage({
 
               {notableList.length > 0 && (
                 <div>
-                  <h2 className="font-display text-2xl mb-4">উল্লেখযোগ্য রচনা</h2>
+                  <h2 className="font-display text-2xl mb-4">{labels.notableWorksHeading}</h2>
                   <ul className="divide-y divide-[var(--line)] border-t border-b border-[var(--line)]">
                     {notableList.map((work) => (
                       <li key={work} className="py-2.5 text-[0.98rem] text-[var(--ink)]">
@@ -257,14 +261,14 @@ export function WriterProfilePage({
                 id="writer-books-heading"
                 className="font-display text-2xl sm:text-[1.75rem] shrink-0"
               >
-                বর্ণবীজ প্রকাশিত বই ({writerBooks.length})
+                {labels.writerBooksHeading} ({writerBooks.length})
               </h2>
               <span className="flex-1 h-px bg-[var(--gold)]/65" aria-hidden="true" />
             </div>
 
             {writerBooks.length === 0 ? (
               <p className="text-[var(--muted)] py-6 px-5 border border-[var(--line)] bg-[var(--surface)]">
-                এই লেখকের কোনো বই এখনো প্রকাশনীর তালিকায় যুক্ত হয়নি।
+                {labels.emptyWriterBooksMessage}
               </p>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-9">
@@ -300,7 +304,7 @@ export function WriterProfilePage({
         {/* Quiet Editorial Side Rail (Sticky on Desktop) */}
         <aside className="lg:sticky lg:top-8 space-y-6">
           <div className="bg-[var(--surface)] border border-[var(--line)] border-t-2 border-t-[var(--gold)] p-5">
-            <h2 className="font-display text-xl text-[var(--ink)] mb-3">লেখক খুঁজুন</h2>
+            <h2 className="font-display text-xl text-[var(--ink)] mb-3">{labels.searchHeading}</h2>
 
             <div className="relative mb-4">
               <Search
@@ -311,14 +315,14 @@ export function WriterProfilePage({
                 type="search"
                 value={sideQuery}
                 onChange={(e) => setSideQuery(e.target.value)}
-                placeholder="লেখকের নাম লিখুন"
-                aria-label="লেখকের নাম লিখুন"
+                placeholder={labels.searchPlaceholder}
+                aria-label={labels.searchPlaceholder}
                 className="w-full pl-9 pr-3 py-2 text-sm bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none"
               />
             </div>
 
             {filteredWriters.length === 0 ? (
-              <p className="text-sm text-[var(--muted)] py-2">কোনো লেখক পাওয়া যায়নি।</p>
+              <p className="text-sm text-[var(--muted)] py-2">{labels.emptySearchMessage}</p>
             ) : (
               <ul className="divide-y divide-[var(--line)]">
                 {filteredWriters.map((item) => {
@@ -352,15 +356,13 @@ export function WriterProfilePage({
           </div>
 
           <div className="bg-[var(--surface)] border border-[var(--line)] p-5 text-sm leading-relaxed text-[var(--muted)]">
-            <p className="mb-3">
-              বর্ণবীজ প্রকাশনীর সম্পূর্ণ বইয়ের তালিকা ঘুরে দেখতে মূল পাতায় ফিরে যান।
-            </p>
+            <p className="mb-3">{labels.sideNoteText}</p>
             <button
               type="button"
               onClick={onBack}
               className="text-[var(--gold-ink)] hover:underline underline-offset-4 cursor-pointer"
             >
-              সব বই ও লেখক দেখুন
+              {labels.sideNoteLinkLabel}
             </button>
           </div>
         </aside>
