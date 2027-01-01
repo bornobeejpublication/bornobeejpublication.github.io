@@ -307,13 +307,14 @@ service cloud.firestore {
 
     function isValidBook(data) {
       return data.keys().hasAll(['title', 'writerId', 'type', 'color', 'about', 'note', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'editorName', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.writerId is string && data.writerId.size() >= 1 && data.writerId.size() <= 128 && data.writerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.type is string && data.type.size() >= 1 && data.type.size() <= 50
         && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
         && data.about is string && data.about.size() >= 1 && data.about.size() <= 2000
         && data.note is string && data.note.size() >= 1 && data.note.size() <= 1500
+        && (!('editorName' in data) || (data.editorName is string && data.editorName.size() <= 120))
         && (!('year' in data) || (data.year is string && data.year.size() <= 30))
         && (!('pages' in data) || (data.pages is string && data.pages.size() <= 20))
         && (!('isbn' in data) || (data.isbn is string && data.isbn.size() <= 40))
@@ -596,7 +597,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'writerId', 'type', 'color', 'about', 'note', 'editorName', 'year', 'pages', 'isbn', 'readUrl', 'price', 'originalPrice', 'inStock', 'coverUrl', 'sampleExcerpt', 'samplePages', 'binding', 'edition', 'paperQuality', 'isNewRelease', 'isBestseller', 'isPreOrder', 'isPublic', 'updatedAt'])
         && isStaff()
         && exists(/databases/$(database)/documents/writers/$(incoming().writerId));
 

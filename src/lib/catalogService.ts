@@ -350,6 +350,7 @@ export interface BookInput {
   color: string;
   about: string;
   note: string;
+  editorName?: string;
   year?: string;
   pages?: string;
   isbn?: string;
@@ -379,6 +380,7 @@ export async function saveBook(input: BookInput): Promise<string> {
   const color = input.color.trim();
   const about = clamp(input.about, LIMITS.bookAbout);
   const note = clamp(input.note, LIMITS.bookNote);
+  const editorName = clamp(input.editorName ?? '', LIMITS.bookEditorName);
   const year = clamp(input.year ?? '', LIMITS.bookYear);
   const pages = clamp(input.pages ?? '', LIMITS.bookPages);
   const isbn = clamp(input.isbn ?? '', LIMITS.bookIsbn);
@@ -418,6 +420,7 @@ export async function saveBook(input: BookInput): Promise<string> {
     color,
     about,
     note,
+    editorName,
     year,
     pages,
     isbn,

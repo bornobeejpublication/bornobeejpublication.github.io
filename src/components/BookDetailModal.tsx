@@ -136,6 +136,7 @@ export function BookDetailModal({
   const specRows: Array<{ label: string; value: string }> = [
     { label: 'বইয়ের নাম', value: book.title },
     { label: 'লেখক', value: writerName },
+    ...(book.editorName?.trim() ? [{ label: 'সম্পাদক', value: book.editorName.trim() }] : []),
     { label: 'বিভাগ', value: book.type },
     ...(book.binding?.trim() ? [{ label: 'বাঁধাই', value: book.binding.trim() }] : []),
     ...(book.edition?.trim() ? [{ label: 'সংস্করণ', value: book.edition.trim() }] : []),
@@ -402,6 +403,11 @@ export function BookDetailModal({
                 {labels.editorNoteHeading}
               </h3>
               <p className="text-sm text-[var(--muted)] leading-relaxed">{book.note}</p>
+              {book.editorName?.trim() && (
+                <p className="text-xs font-medium text-[var(--gold-ink)] mt-2">
+                  — {book.editorName.trim()}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">

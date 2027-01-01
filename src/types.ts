@@ -29,6 +29,7 @@ export const LIMITS = {
   bookType: 50,
   bookAbout: 2000,
   bookNote: 1500,
+  bookEditorName: 120,
   bookYear: 30,
   bookPages: 20,
   bookIsbn: 40,
@@ -139,6 +140,7 @@ export interface Book {
   color: string;
   about: string;
   note: string;
+  editorName?: string;
   year?: string;
   pages?: string;
   isbn?: string;

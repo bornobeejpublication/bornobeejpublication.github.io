@@ -135,6 +135,11 @@
           "maxLength": 1500,
           "description": "Editor's note featured in the book detail dialog."
         },
+        "editorName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional editor's name featured alongside the editor's note and book specs."
+        },
         "year": {
           "type": "string",
           "maxLength": 30,

@@ -627,7 +627,7 @@ export default function App() {
       if (!matchesCat) return false;
       if (!q) return true;
       const wName = writerById.get(b.writerId)?.name ?? '';
-      return `${b.title} ${wName} ${b.type}`.toLowerCase().includes(q);
+      return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type}`.toLowerCase().includes(q);
     });
 
     if (sortOrder === 'default') return list;
@@ -656,7 +656,7 @@ export default function App() {
     const matchedBooks = publicBooks
       .filter((b) => {
         const wName = writerById.get(b.writerId)?.name ?? '';
-        return `${b.title} ${wName} ${b.type}`.toLowerCase().includes(q);
+        return `${b.title} ${wName} ${b.editorName ?? ''} ${b.type}`.toLowerCase().includes(q);
       })
       .slice(0, 6);
     const matchedWriters = publicWriters

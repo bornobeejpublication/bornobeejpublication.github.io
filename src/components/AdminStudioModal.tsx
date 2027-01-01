@@ -137,6 +137,7 @@ const emptyBookForm = {
   isPreOrder: false,
   about: '',
   note: '',
+  editorName: '',
   isPublic: true,
 };
 
@@ -383,6 +384,7 @@ export function AdminStudioModal({
         isPreOrder: Boolean(initialEditBook.isPreOrder),
         about: initialEditBook.about,
         note: initialEditBook.note,
+        editorName: initialEditBook.editorName ?? '',
         isPublic: initialEditBook.isPublic,
       });
     } else if (initialEditWriter && !initialEditWriter.isPreview) {
@@ -541,6 +543,7 @@ export function AdminStudioModal({
         isPreOrder: bookForm.isPreOrder,
         about: bookForm.about,
         note: bookForm.note,
+        editorName: bookForm.editorName,
         isPublic: bookForm.isPublic,
       });
       await onRefresh();
@@ -1440,6 +1443,20 @@ export function AdminStudioModal({
                       </div>
 
                       <div>
+                        <label htmlFor="book-editor-name" className={labelClass}>
+                          সম্পাদকের নাম (ঐচ্ছিক)
+                        </label>
+                        <input
+                          id="book-editor-name"
+                          maxLength={LIMITS.bookEditorName}
+                          placeholder="যেমন: মো. সারোয়ার হোসেন"
+                          value={bookForm.editorName}
+                          onChange={(e) => setBookForm({ ...bookForm, editorName: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
                         <label htmlFor="book-note" className={labelClass}>সম্পাদকের নোট *</label>
                         <textarea
                           id="book-note"
@@ -1899,6 +1916,7 @@ export function AdminStudioModal({
                                     isPreOrder: Boolean(b.isPreOrder),
                                     about: b.about,
                                     note: b.note,
+                                    editorName: b.editorName ?? '',
                                     isPublic: b.isPublic,
                                   });
                                 }}
