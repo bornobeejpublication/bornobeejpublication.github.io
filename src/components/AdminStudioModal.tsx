@@ -224,6 +224,9 @@ export function AdminStudioModal({
   }>({ email: '', displayName: '', role: 'moderator' });
 
   const [bookForm, setBookForm] = useState(emptyBookForm);
+  const [customWriterMode, setCustomWriterMode] = useState(false);
+  const [customWriterName, setCustomWriterName] = useState('');
+  const [customCategoryMode, setCustomCategoryMode] = useState(false);
   const [writerForm, setWriterForm] = useState(emptyWriterForm);
   const [infoForm, setInfoForm] = useState({
     about: siteInfo.about,
@@ -239,6 +242,13 @@ export function AdminStudioModal({
 
   const liveWriters = writers.filter((w) => !w.isPreview);
   const liveBooks = books.filter((b) => !b.isPreview);
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>(DEFAULT_CATEGORIES);
+    for (const b of liveBooks) {
+      if (b.type?.trim()) set.add(b.type.trim());
+    }
+    return Array.from(set);
+  }, [liveBooks]);
   const outOfStockBooks = liveBooks.filter((b) => b.inStock === false);
 
   const newOrdersCount = adminOrders.filter((o) => o.status === 'new').length;
@@ -323,6 +333,9 @@ export function AdminStudioModal({
     setShowBookExtras(false);
     setShowWriterExtras(false);
     setBulkMode(false);
+    setCustomWriterMode(liveWriters.length === 0);
+    setCustomWriterName('');
+    setCustomCategoryMode(false);
 
     setInfoForm({
       about: siteInfo.about,
@@ -481,11 +494,34 @@ export function AdminStudioModal({
     setBusy(true);
     setNotice(null);
     try {
+      let resolvedWriterId = bookForm.writerId;
+      if (customWriterMode || !resolvedWriterId) {
+        const trimmedName = customWriterName.trim();
+        if (!trimmedName) {
+          throw new Error('লেখকের নাম লিখুন অথবা তালিকা থেকে নির্বাচন করুন।');
+        }
+        const existingWriter = liveWriters.find((w) => w.name.trim() === trimmedName);
+        if (existingWriter) {
+          resolvedWriterId = existingWriter.id;
+        } else {
+          resolvedWriterId = await saveWriter({
+            name: trimmedName,
+            bio: `${trimmedName} — বর্ণবীজ প্রকাশনীর লেখক।`,
+            isPublic: true,
+          });
+        }
+      }
+
+      const trimmedType = bookForm.type.trim();
+      if (!trimmedType) {
+        throw new Error('বইয়ের বিভাগ লিখুন বা নির্বাচন করুন।');
+      }
+
       await saveBook({
         id: bookForm.id || undefined,
         title: bookForm.title,
-        writerId: bookForm.writerId,
-        type: bookForm.type,
+        writerId: resolvedWriterId,
+        type: trimmedType,
         color: bookForm.color,
         year: bookForm.year,
         pages: bookForm.pages,
@@ -508,7 +544,10 @@ export function AdminStudioModal({
         isPublic: bookForm.isPublic,
       });
       await onRefresh();
-      setBookForm({ ...emptyBookForm, writerId: liveWriters[0]?.id ?? '' });
+      setBookForm({ ...emptyBookForm, writerId: resolvedWriterId || liveWriters[0]?.id || '' });
+      setCustomWriterMode(false);
+      setCustomWriterName('');
+      setCustomCategoryMode(false);
       setShowBookExtras(false);
       setNotice({ type: 'ok', text: 'বইটি সংরক্ষিত হয়েছে।' });
     } catch (err) {
@@ -1187,6 +1226,9 @@ export function AdminStudioModal({
                         type="button"
                         onClick={() => {
                           setBookForm({ ...emptyBookForm, writerId: liveWriters[0]?.id ?? '' });
+                          setCustomWriterMode(liveWriters.length === 0);
+                          setCustomWriterName('');
+                          setCustomCategoryMode(false);
                           setShowBookExtras(false);
                         }}
                         className="inline-flex items-center gap-1 text-xs text-[var(--gold-ink)] hover:underline cursor-pointer"
@@ -1197,59 +1239,141 @@ export function AdminStudioModal({
                     )}
                   </div>
 
-                  {liveWriters.length === 0 ? (
-                    <p className="text-sm text-[var(--muted)] p-4 border border-[var(--line)] bg-[var(--bg)]">
-                      বই যোগ করার আগে “লেখক” ট্যাব থেকে অন্তত একজন লেখক যুক্ত করুন।
-                    </p>
-                  ) : (
-                    <>
-                      <div>
-                        <label htmlFor="book-title" className={labelClass}>বইয়ের নাম *</label>
-                        <input
-                          id="book-title"
-                          required
-                          maxLength={LIMITS.bookTitle}
-                          value={bookForm.title}
-                          onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })}
-                          className={inputClass}
-                        />
-                      </div>
+                  <>
+                    <div>
+                      <label htmlFor="book-title" className={labelClass}>বইয়ের নাম *</label>
+                      <input
+                        id="book-title"
+                        required
+                        maxLength={LIMITS.bookTitle}
+                        value={bookForm.title}
+                        onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label htmlFor="book-writer" className={labelClass}>লেখক *</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label
+                            htmlFor={customWriterMode ? 'book-custom-writer' : 'book-writer'}
+                            className="text-xs font-medium text-[var(--muted)]"
+                          >
+                            লেখক *
+                          </label>
+                          {liveWriters.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCustomWriterMode((prev) => !prev);
+                                setCustomWriterName('');
+                              }}
+                              className="text-[11px] text-[var(--gold-ink)] hover:underline cursor-pointer"
+                            >
+                              {customWriterMode ? 'তালিকা থেকে বাছুন' : '+ নিজের মতো লিখুন'}
+                            </button>
+                          )}
+                        </div>
+                        {customWriterMode || liveWriters.length === 0 ? (
+                          <input
+                            id="book-custom-writer"
+                            required
+                            maxLength={LIMITS.writerName}
+                            placeholder="লেখকের নাম লিখুন"
+                            value={customWriterName}
+                            onChange={(e) => setCustomWriterName(e.target.value)}
+                            className={inputClass}
+                          />
+                        ) : (
                           <select
                             id="book-writer"
                             required
                             value={bookForm.writerId}
-                            onChange={(e) => setBookForm({ ...bookForm, writerId: e.target.value })}
+                            onChange={(e) => {
+                              if (e.target.value === '__new__') {
+                                setCustomWriterMode(true);
+                                setCustomWriterName('');
+                              } else {
+                                setBookForm({ ...bookForm, writerId: e.target.value });
+                              }
+                            }}
                             className={inputClass}
                           >
                             <option value="">নির্বাচন করুন</option>
                             {liveWriters.map((w) => (
                               <option key={w.id} value={w.id}>{w.name}</option>
                             ))}
+                            <option value="__new__">+ নতুন লেখকের নাম লিখুন...</option>
                           </select>
-                        </div>
+                        )}
+                      </div>
 
-                        <div>
-                          <label htmlFor="book-type" className={labelClass}>বিভাগ *</label>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label
+                            htmlFor="book-type"
+                            className="text-xs font-medium text-[var(--muted)]"
+                          >
+                            বিভাগ *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (customCategoryMode) {
+                                setCustomCategoryMode(false);
+                                if (!categoryOptions.includes(bookForm.type)) {
+                                  setBookForm({
+                                    ...bookForm,
+                                    type: categoryOptions[0] ?? 'উপন্যাস',
+                                  });
+                                }
+                              } else {
+                                setCustomCategoryMode(true);
+                                setBookForm({ ...bookForm, type: '' });
+                              }
+                            }}
+                            className="text-[11px] text-[var(--gold-ink)] hover:underline cursor-pointer"
+                          >
+                            {customCategoryMode ? 'তালিকা থেকে বাছুন' : '+ নিজের মতো লিখুন'}
+                          </button>
+                        </div>
+                        {customCategoryMode ? (
                           <input
                             id="book-type"
-                            list="bornobeej-categories"
                             required
                             maxLength={LIMITS.bookType}
+                            placeholder="বিভাগের নাম লিখুন (যেমন: ইতিহাস)"
                             value={bookForm.type}
                             onChange={(e) => setBookForm({ ...bookForm, type: e.target.value })}
                             className={inputClass}
                           />
-                          <datalist id="bornobeej-categories">
-                            {DEFAULT_CATEGORIES.map((c) => (
-                              <option key={c} value={c} />
+                        ) : (
+                          <select
+                            id="book-type"
+                            required
+                            value={
+                              categoryOptions.includes(bookForm.type)
+                                ? bookForm.type
+                                : '__custom__'
+                            }
+                            onChange={(e) => {
+                              if (e.target.value === '__custom__') {
+                                setCustomCategoryMode(true);
+                                setBookForm({ ...bookForm, type: '' });
+                              } else {
+                                setBookForm({ ...bookForm, type: e.target.value });
+                              }
+                            }}
+                            className={inputClass}
+                          >
+                            {categoryOptions.map((c) => (
+                              <option key={c} value={c}>{c}</option>
                             ))}
-                          </datalist>
-                        </div>
+                            <option value="__custom__">+ নিজের মতো বিভাগ লিখুন...</option>
+                          </select>
+                        )}
                       </div>
+                    </div>
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
@@ -1600,7 +1724,6 @@ export function AdminStudioModal({
                         </button>
                       </div>
                     </>
-                  )}
                 </form>
 
                 {/* Book List */}
@@ -1748,7 +1871,10 @@ export function AdminStudioModal({
                               <button
                                 type="button"
                                 aria-label="সম্পাদনা"
-                                onClick={() =>
+                                onClick={() => {
+                                  setCustomWriterMode(false);
+                                  setCustomWriterName('');
+                                  setCustomCategoryMode(false);
                                   setBookForm({
                                     id: b.id,
                                     title: b.title,
@@ -1774,8 +1900,8 @@ export function AdminStudioModal({
                                     about: b.about,
                                     note: b.note,
                                     isPublic: b.isPublic,
-                                  })
-                                }
+                                  });
+                                }}
                                 className="p-2 text-[var(--muted)] hover:text-[var(--gold-ink)] cursor-pointer"
                               >
                                 <Pencil className="w-4 h-4" />
