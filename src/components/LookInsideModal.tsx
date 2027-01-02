@@ -77,7 +77,7 @@ export function LookInsideModal({
     };
   }, [book, hasPages, hasPdf, onClose]);
 
-  if (!book || (!hasPages && !hasText && !hasPdf)) return null;
+  if (!book) return null;
 
   const activeMode: 'pages' | 'pdf' | 'text' =
     viewMode === 'pages' && hasPages
@@ -299,12 +299,20 @@ export function LookInsideModal({
               </p>
             </div>
           ) : (
-            <div className="max-w-[56ch] mx-auto">
-              <p className="text-center font-display text-sm text-[var(--gold-ink)] mb-6">
-                নমুনা পাঠাংশ
+            <div className="max-w-[58ch] mx-auto space-y-4">
+              <p className="text-center font-display text-sm text-[var(--gold-ink)] mb-2">
+                বই পরিচিতি ও নমুনা পাঠাংশ
               </p>
-              <div className={`font-display whitespace-pre-line ${textSizeClass}`}>{excerpt}</div>
-              <div className="mt-10 pt-5 border-t border-[var(--line)] text-center text-xs text-[var(--muted)]">
+              <div className={`font-display whitespace-pre-line text-[var(--ink)] ${textSizeClass}`}>
+                {excerpt || book.about || 'এই বইয়ের কোনো নমুনা পাঠাংশ বা বিবরণ যুক্ত করা হয়নি।'}
+              </div>
+              {book.note && (
+                <div className="mt-6 pt-4 border-t border-[var(--line)] text-sm text-[var(--muted)]">
+                  <p className="font-medium text-[var(--gold-ink)] mb-1">সম্পাদকের নোট:</p>
+                  <p className="whitespace-pre-line">{book.note}</p>
+                </div>
+              )}
+              <div className="mt-8 pt-5 border-t border-[var(--line)] text-center text-xs text-[var(--muted)]">
                 সম্পূর্ণ বইটি পড়তে নিচের বাটন থেকে সংগ্রহ করুন।
               </div>
             </div>

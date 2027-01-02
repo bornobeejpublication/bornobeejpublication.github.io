@@ -345,7 +345,7 @@ export function BookDetailModal({
                 বড় করে দেখুন
               </span>
             </button>
-            {hasSampleContent && onOpenLookInside && (
+            {onOpenLookInside && (
               <button
                 type="button"
                 onClick={() => onOpenLookInside(book)}

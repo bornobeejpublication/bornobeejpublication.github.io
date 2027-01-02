@@ -232,19 +232,23 @@ export function StoreFooter({
           <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-[#c5d6ce]">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p>{brand.copyrightText || `© ${brand.brandName}`}</p>
-              <span className="text-white/30" aria-hidden="true">|</span>
-              <span className="text-[#c5d6ce]">
-                Developed by{' '}
-                <a
-                  href={brand.devCreditUrl || 'https://bornobeejpublication.github.io'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[var(--gold)] hover:underline font-medium inline-flex items-center gap-1"
-                >
-                  {brand.devCreditText || 'Bornobeej Tech'}
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
-              </span>
+              {brand.devCreditText && (
+                <>
+                  <span className="text-white/30" aria-hidden="true">|</span>
+                  <span className="text-[#c5d6ce]">
+                    Developed by{' '}
+                    <a
+                      href={brand.devCreditUrl || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--gold)] hover:underline font-medium inline-flex items-center gap-1"
+                    >
+                      {brand.devCreditText}
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  </span>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-5">
               {isAdmin && (
