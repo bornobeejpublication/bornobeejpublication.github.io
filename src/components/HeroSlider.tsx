@@ -141,149 +141,155 @@ export function HeroSlider({
 
   return (
     <section
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      className={`${slide.bgClass} text-[#f1f5f2] border-b border-[var(--gold)]/30 transition-colors duration-500 relative overflow-hidden`}
+      className="max-w-[78rem] mx-auto px-3 sm:px-6 pt-3 sm:pt-4"
       aria-roledescription="carousel"
       aria-label="প্রধান প্রদর্শনী"
     >
-      {slide.imageUrl && (
-        <>
-          <img
-            src={slide.imageUrl}
-            alt={slide.titleLine1}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-r from-[#09261f]/90 via-[#09261f]/65 to-[#09261f]/25"
-            aria-hidden="true"
-          />
-        </>
-      )}
-
       <div
-        className={`relative z-10 max-w-[78rem] mx-auto px-4 sm:px-6 py-10 sm:py-14 min-h-[20rem] sm:min-h-[23rem] grid grid-cols-1 gap-10 items-center ${
-          !slide.imageUrl && toggles.showHeroStack ? 'md:grid-cols-[1.2fr_1fr]' : 'md:grid-cols-1'
-        }`}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        className={`relative rounded-xl overflow-hidden shadow-sm border border-[var(--line)] ${slide.bgClass} text-[#f1f5f2] transition-colors duration-500`}
       >
-        <div className="max-w-[40rem]">
-          <p className="text-xs sm:text-sm text-[var(--gold)] tracking-wide mb-2.5">
-            {slide.kicker}
-          </p>
-          <h1 className="font-display text-[clamp(2.1rem,5vw,3.55rem)] leading-[1.2] text-[#f7f9f7] mb-4">
-            {slide.titleLine1}
-            {slide.titleLine2 && (
-              <>
-                <br />
-                {slide.titleLine2}
-              </>
-            )}
-          </h1>
-          {slide.subtitle && (
-            <p className="text-[#dce6e1] text-[1.02rem] max-w-[34rem] mb-7 leading-relaxed">
-              {slide.subtitle}
+        {slide.imageUrl && (
+          <>
+            <img
+              src={slide.imageUrl}
+              alt={slide.titleLine1}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-r from-[#0A2540]/95 via-[#0A2540]/75 to-[#0A2540]/35"
+              aria-hidden="true"
+            />
+          </>
+        )}
+
+        <div
+          className={`relative z-10 px-4 py-5 sm:px-8 sm:py-7 md:px-10 md:py-8 min-h-[11.5rem] sm:min-h-[13.5rem] md:min-h-[16rem] grid items-center gap-3 sm:gap-6 ${
+            !slide.imageUrl && toggles.showHeroStack
+              ? 'grid-cols-[1.3fr_0.9fr] sm:grid-cols-[1.25fr_1fr]'
+              : 'grid-cols-1'
+          }`}
+        >
+          <div className="max-w-[36rem]">
+            <p className="text-[10px] sm:text-xs text-[var(--gold)] font-medium tracking-wide mb-1 sm:mb-1.5">
+              {slide.kicker}
             </p>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={slide.primaryAction}
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-[var(--gold)] text-[#14231e] font-semibold rounded-[2px] border border-[var(--gold)] hover:brightness-95 transition whitespace-nowrap cursor-pointer"
-            >
-              {slide.primaryLabel}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            {slide.secondaryLabel && slide.secondaryAction && (
+            <h1 className="font-display text-base sm:text-2xl md:text-3xl lg:text-[2rem] leading-tight text-[#f7f9f7] mb-1.5 sm:mb-2.5 font-bold">
+              {slide.titleLine1}
+              {slide.titleLine2 && (
+                <>
+                  <span className="hidden sm:inline"> </span>
+                  <span className="block sm:inline">{slide.titleLine2}</span>
+                </>
+              )}
+            </h1>
+            {slide.subtitle && (
+              <p className="text-[#dce6e1] text-[11px] sm:text-xs md:text-sm max-w-[30rem] mb-2.5 sm:mb-4 leading-relaxed line-clamp-2 md:line-clamp-3">
+                {slide.subtitle}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
-                onClick={slide.secondaryAction}
-                className="inline-flex items-center px-5 py-2.5 border border-[#d6e3dc]/45 text-[#f1f5f2] hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[2px] transition-colors whitespace-nowrap cursor-pointer"
+                onClick={slide.primaryAction}
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 bg-[var(--gold)] text-[#111827] text-[11px] sm:text-xs md:text-sm font-semibold rounded-[3px] border border-[var(--gold)] hover:brightness-95 transition whitespace-nowrap cursor-pointer shadow-sm"
               >
-                {slide.secondaryLabel}
+                <span>{slide.primaryLabel}</span>
+                <ArrowRight className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
               </button>
-            )}
+              {slide.secondaryLabel && slide.secondaryAction && (
+                <button
+                  type="button"
+                  onClick={slide.secondaryAction}
+                  className="hidden xs:inline-flex sm:inline-flex items-center px-2.5 sm:px-3.5 py-1.5 sm:py-2 border border-[#d6e3dc]/50 text-[#f1f5f2] text-[11px] sm:text-xs md:text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[3px] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {slide.secondaryLabel}
+                </button>
+              )}
+            </div>
           </div>
+
+          {!slide.imageUrl && toggles.showHeroStack && (
+            <div
+              className="flex justify-center items-center h-[7.5rem] sm:h-[10.5rem] md:h-[13.5rem] select-none shrink-0"
+              aria-hidden="true"
+            >
+              <div
+                className="hero-stack-card w-[3.5rem] sm:w-[5.2rem] md:w-[7.2rem] h-[5rem] sm:h-[7.6rem] md:h-[10.5rem] -mr-3 sm:-mr-4 -rotate-[8deg] rounded-[2px] p-1 sm:p-1.5"
+                style={{ backgroundColor: slide.card1.color }}
+              >
+                <div className="hero-stack-inner font-display text-[9px] sm:text-xs md:text-sm text-[#fdfaf2]">
+                  <span className="w-3 sm:w-5 h-px bg-[#D49B00]/70 mb-1 sm:mb-2" />
+                  <span className="truncate max-w-full px-0.5">{slide.card1.label}</span>
+                  <span className="w-3 sm:w-5 h-px bg-[#D49B00]/70 mt-1 sm:mt-2" />
+                </div>
+              </div>
+
+              <div
+                className="hero-stack-card w-[4.1rem] sm:w-[6.2rem] md:w-[8.4rem] h-[6rem] sm:h-[9rem] md:h-[12.2rem] z-10 rounded-[2px] p-1 sm:p-1.5"
+                style={{ backgroundColor: slide.card2.color }}
+              >
+                <div className="hero-stack-inner font-display text-[11px] sm:text-sm md:text-base text-[#fdfaf2]">
+                  <span className="w-4 sm:w-6 h-px bg-[#D49B00]/75 mb-1.5 sm:mb-2.5" />
+                  <span className="truncate max-w-full px-0.5">{slide.card2.label}</span>
+                  <span className="w-4 sm:w-6 h-px bg-[#D49B00]/75 mt-1.5 sm:mt-2.5" />
+                </div>
+              </div>
+
+              <div
+                className="hero-stack-card w-[3.5rem] sm:w-[5.2rem] md:w-[7.2rem] h-[5rem] sm:h-[7.6rem] md:h-[10.5rem] -ml-3 sm:-ml-4 rotate-[8deg] rounded-[2px] p-1 sm:p-1.5"
+                style={{ backgroundColor: slide.card3.color }}
+              >
+                <div className="hero-stack-inner font-display text-[9px] sm:text-xs md:text-sm text-[#fdfaf2]">
+                  <span className="w-3 sm:w-5 h-px bg-[#D49B00]/70 mb-1 sm:mb-2" />
+                  <span className="truncate max-w-full px-0.5">{slide.card3.label}</span>
+                  <span className="w-3 sm:w-5 h-px bg-[#D49B00]/70 mt-1 sm:mt-2" />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {!slide.imageUrl && toggles.showHeroStack && (
-          <div
-            className="flex justify-center items-center h-[15rem] sm:h-[18rem] select-none"
-            aria-hidden="true"
-          >
-            <div
-              className="hero-stack-card w-[7.5rem] sm:w-[8.6rem] h-[11.5rem] sm:h-[13.2rem] -mr-5 -rotate-[9deg] rounded-[2px] hover:-rotate-[12deg] hover:-translate-y-1"
-              style={{ backgroundColor: slide.card1.color }}
-            >
-              <div className="hero-stack-inner font-display text-lg sm:text-[1.3rem] text-[#fdfaf2]">
-                <span className="w-6 h-px bg-[#d9a93a]/70 mb-3" />
-                <span>{slide.card1.label}</span>
-                <span className="w-6 h-px bg-[#d9a93a]/70 mt-3" />
-              </div>
+        {count > 1 && (
+          <div className="relative z-10 px-4 sm:px-6 pb-2.5 pt-1 flex items-center justify-between border-t border-white/10 bg-black/10">
+            <div className="flex items-center gap-1.5">
+              {slides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={`স্লাইড ${idx + 1}`}
+                  aria-pressed={idx === activeIndex}
+                  onClick={() => setIndex(idx)}
+                  className={`h-1.5 sm:h-2 rounded-full transition-all cursor-pointer ${
+                    idx === activeIndex ? 'w-5 sm:w-7 bg-[var(--gold)]' : 'w-1.5 sm:w-2 bg-white/40 hover:bg-white/70'
+                  }`}
+                />
+              ))}
             </div>
 
-            <div
-              className="hero-stack-card w-[8.8rem] sm:w-[10.2rem] h-[13.5rem] sm:h-[15.4rem] z-10 rounded-[2px] hover:-translate-y-2"
-              style={{ backgroundColor: slide.card2.color }}
-            >
-              <div className="hero-stack-inner font-display text-xl sm:text-[1.5rem] text-[#fdfaf2]">
-                <span className="w-7 h-px bg-[#d9a93a]/75 mb-4" />
-                <span>{slide.card2.label}</span>
-                <span className="w-7 h-px bg-[#d9a93a]/75 mt-4" />
-              </div>
-            </div>
-
-            <div
-              className="hero-stack-card w-[7.5rem] sm:w-[8.6rem] h-[11.5rem] sm:h-[13.2rem] -ml-5 rotate-[9deg] rounded-[2px] hover:rotate-[12deg] hover:-translate-y-1"
-              style={{ backgroundColor: slide.card3.color }}
-            >
-              <div className="hero-stack-inner font-display text-lg sm:text-[1.3rem] text-[#fdfaf2]">
-                <span className="w-6 h-px bg-[#d9a93a]/70 mb-3" />
-                <span>{slide.card3.label}</span>
-                <span className="w-6 h-px bg-[#d9a93a]/70 mt-3" />
-              </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="আগের স্লাইড"
+                onClick={() => setIndex((prev) => (prev - 1 + count) % count)}
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-white/30 hover:border-[var(--gold)] hover:text-[var(--gold)] grid place-items-center cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="পরের স্লাইড"
+                onClick={() => setIndex((prev) => (prev + 1) % count)}
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-white/30 hover:border-[var(--gold)] hover:text-[var(--gold)] grid place-items-center cursor-pointer transition-colors"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         )}
       </div>
-
-      {count > 1 && (
-        <div className="relative z-10 max-w-[78rem] mx-auto px-4 sm:px-6 pb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {slides.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={`স্লাইড ${idx + 1}`}
-                aria-pressed={idx === activeIndex}
-                onClick={() => setIndex(idx)}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === activeIndex ? 'w-7 bg-[var(--gold)]' : 'w-2 bg-white/40 hover:bg-white/70'
-                }`}
-              />
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label="আগের স্লাইড"
-              onClick={() => setIndex((prev) => (prev - 1 + count) % count)}
-              className="w-8 h-8 rounded-full border border-white/30 hover:border-[var(--gold)] hover:text-[var(--gold)] grid place-items-center cursor-pointer transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="পরের স্লাইড"
-              onClick={() => setIndex((prev) => (prev + 1) % count)}
-              className="w-8 h-8 rounded-full border border-white/30 hover:border-[var(--gold)] hover:text-[var(--gold)] grid place-items-center cursor-pointer transition-colors"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

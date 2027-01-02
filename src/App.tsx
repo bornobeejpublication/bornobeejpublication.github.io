@@ -254,7 +254,6 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
-  const mobileSearchContainerRef = useRef<HTMLDivElement>(null);
   const [allCatOpen, setAllCatOpen] = useState(false);
   const catDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -320,9 +319,7 @@ export default function App() {
       const target = event.target as Node;
       const inDesktopSearch =
         searchContainerRef.current && searchContainerRef.current.contains(target);
-      const inMobileSearch =
-        mobileSearchContainerRef.current && mobileSearchContainerRef.current.contains(target);
-      if (!inDesktopSearch && !inMobileSearch) {
+      if (!inDesktopSearch) {
         setSearchFocused(false);
       }
       if (
@@ -1239,7 +1236,7 @@ export default function App() {
           </a>
 
           {/* Desktop Rounded Pill Search Bar */}
-          <div ref={searchContainerRef} className="hidden md:block flex-1 max-w-2xl relative">
+          <div ref={searchContainerRef} className="flex-1 max-w-2xl relative">
             <form
               onSubmit={handleSearchSubmit}
               className="flex items-center rounded-full border border-[var(--deep)]/45 dark:border-[var(--gold)]/55 bg-[var(--surface)] p-1 focus-within:border-[var(--deep)] dark:focus-within:border-[var(--gold)] focus-within:ring-2 focus-within:ring-[var(--deep)]/15 transition-all"
@@ -1343,44 +1340,6 @@ export default function App() {
               )}
             </button>
           </div>
-        </div>
-
-        <div ref={mobileSearchContainerRef} className="md:hidden px-4 pb-3 relative">
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex items-center rounded-full border border-[var(--deep)]/40 bg-[var(--bg)] p-0.5"
-          >
-            <input
-              type="search"
-              value={search}
-              onFocus={() => setSearchFocused(true)}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setSearchFocused(true);
-              }}
-              placeholder={bookCopy.searchPlaceholder}
-              aria-label={bookCopy.searchPlaceholder}
-              className="flex-1 h-8 px-3.5 text-sm bg-transparent text-[var(--ink)] border-0 focus:outline-none"
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label="খুঁজুন মুছে ফেলুন"
-                onClick={() => setSearch('')}
-                className="px-2 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-            <button
-              type="submit"
-              aria-label="খুঁজুন"
-              className="h-8 px-3.5 bg-[var(--deep)] text-[#f1f5f2] rounded-full inline-flex items-center justify-center shrink-0"
-            >
-              <Search className="w-3.5 h-3.5" />
-            </button>
-          </form>
-          {searchDropdownPanel}
         </div>
       </header>
 
@@ -2190,7 +2149,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Sticky Mobile App-Style Bottom Navigation Bar */}
+      {/* Rokomari-Style Mobile Bottom Navigation Bar */}
       <MobileBottomNav
         cartCount={cartCount}
         wishlistCount={wishlistIds.length}
@@ -2203,16 +2162,19 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
         }}
-        onBooks={() => {
+        onCategories={() => {
           setWishlistFilterActive(false);
           navigateHomeSection('books');
         }}
-        onWriters={() => navigateHomeSection('writers')}
         onWishlist={() => {
           setWishlistFilterActive(true);
           navigateHomeSection('books');
         }}
         onCart={() => setCartOpen(true)}
+        onAccount={() => {
+          clearAuthError();
+          setAccountOpen(true);
+        }}
       />
 
       {/* Modals & Drawers */}

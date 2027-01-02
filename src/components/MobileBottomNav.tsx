@@ -1,4 +1,4 @@
-import { BookOpen, Feather, Heart, Home, ShoppingBag } from 'lucide-react';
+import { BookOpen, Home, LayoutGrid, ShoppingCart, User } from 'lucide-react';
 import { toBengaliDigits } from '../lib/price';
 
 interface MobileBottomNavProps {
@@ -6,10 +6,10 @@ interface MobileBottomNavProps {
   wishlistCount: number;
   activeWishlist: boolean;
   onHome: () => void;
-  onBooks: () => void;
-  onWriters: () => void;
+  onCategories: () => void;
   onWishlist: () => void;
   onCart: () => void;
+  onAccount: () => void;
 }
 
 export function MobileBottomNav({
@@ -17,81 +17,90 @@ export function MobileBottomNav({
   wishlistCount,
   activeWishlist,
   onHome,
-  onBooks,
-  onWriters,
+  onCategories,
   onWishlist,
   onCart,
+  onAccount,
 }: MobileBottomNavProps) {
-  const itemClass =
-    'relative flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors cursor-pointer';
+  const itemBase =
+    'relative flex-1 flex flex-col items-center justify-center py-1.5 transition-colors cursor-pointer select-none';
 
   return (
     <nav
       aria-label="মোবাইল নেভিগেশন"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--surface)]/95 backdrop-blur border-t border-[var(--line)] shadow-[0_-6px_20px_-8px_rgba(9,25,20,0.22)] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white dark:bg-[#0A2540] border-t border-[#E2E8F0] dark:border-[#1E3A5F] shadow-[0_-3px_12px_rgba(0,0,0,0.06)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="flex items-stretch">
+      <div className="flex items-center h-[54px] max-w-lg mx-auto px-1">
+        {/* 1. হোম */}
         <button
           type="button"
           onClick={onHome}
-          className={`${itemClass} text-[var(--muted)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)]`}
-        >
-          <Home className="w-[18px] h-[18px]" />
-          <span>হোম</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onBooks}
-          className={`${itemClass} text-[var(--muted)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)]`}
-        >
-          <BookOpen className="w-[18px] h-[18px]" />
-          <span>বই</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onWriters}
-          className={`${itemClass} text-[var(--muted)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)]`}
-        >
-          <Feather className="w-[18px] h-[18px]" />
-          <span>লেখক</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onWishlist}
-          className={`${itemClass} ${
-            activeWishlist
-              ? 'text-[#b83227] dark:text-[#f0958b]'
-              : 'text-[var(--muted)] hover:text-[#b83227] dark:hover:text-[#f0958b]'
+          className={`${itemBase} ${
+            !activeWishlist
+              ? 'text-[#003B8E] dark:text-[var(--gold)] font-semibold'
+              : 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E]'
           }`}
         >
-          <span className="relative">
-            <Heart className={`w-[18px] h-[18px] ${activeWishlist ? 'fill-current' : ''}`} />
-            {wishlistCount > 0 && (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#b83227] text-white text-[9px] font-semibold grid place-items-center tabular-nums">
-                {toBengaliDigits(wishlistCount)}
-              </span>
-            )}
-          </span>
-          <span>পছন্দ</span>
+          <Home className="w-5 h-5 stroke-[1.9]" />
+          <span className="text-[10.5px] mt-0.5 tracking-tight">হোম</span>
         </button>
 
+        {/* 2. ক্যাটাগরি */}
+        <button
+          type="button"
+          onClick={onCategories}
+          className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
+        >
+          <LayoutGrid className="w-5 h-5 stroke-[1.9]" />
+          <span className="text-[10.5px] mt-0.5 tracking-tight">ক্যাটাগরি</span>
+        </button>
+
+        {/* 3. কার্ট */}
         <button
           type="button"
           onClick={onCart}
-          className={`${itemClass} text-[var(--deep)] dark:text-[var(--gold)]`}
+          className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
         >
-          <span className="relative">
-            <ShoppingBag className="w-[18px] h-[18px]" />
+          <span className="relative inline-flex items-center justify-center">
+            <ShoppingCart className="w-5 h-5 stroke-[1.9]" />
             {cartCount > 0 && (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--gold)] text-[#14231e] text-[9px] font-semibold grid place-items-center tabular-nums">
+              <span className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#003B8E] dark:bg-[var(--gold)] text-white dark:text-[#111827] text-[10px] font-bold grid place-items-center tabular-nums shadow-sm border border-white dark:border-[#0A2540]">
                 {toBengaliDigits(cartCount)}
               </span>
             )}
           </span>
-          <span>কার্ট</span>
+          <span className="text-[10.5px] mt-0.5 tracking-tight">কার্ট</span>
+        </button>
+
+        {/* 4. ই-লাইব্রেরী / সংগ্রহ */}
+        <button
+          type="button"
+          onClick={onWishlist}
+          className={`${itemBase} ${
+            activeWishlist
+              ? 'text-[#003B8E] dark:text-[var(--gold)] font-semibold'
+              : 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E]'
+          }`}
+        >
+          <span className="relative inline-flex items-center justify-center">
+            <BookOpen className="w-5 h-5 stroke-[1.9]" />
+            {wishlistCount > 0 && (
+              <span className="absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#B88200] text-white text-[9px] font-bold grid place-items-center tabular-nums border border-white dark:border-[#0A2540]">
+                {toBengaliDigits(wishlistCount)}
+              </span>
+            )}
+          </span>
+          <span className="text-[10.5px] mt-0.5 tracking-tight">ই-লাইব্রেরী</span>
+        </button>
+
+        {/* 5. একাউন্ট */}
+        <button
+          type="button"
+          onClick={onAccount}
+          className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
+        >
+          <User className="w-5 h-5 stroke-[1.9]" />
+          <span className="text-[10.5px] mt-0.5 tracking-tight">একাউন্ট</span>
         </button>
       </div>
     </nav>
