@@ -108,7 +108,7 @@ service cloud.firestore {
 
     function isValidCmsBrand(m) {
       return m is map
-        && m.keys().hasAll(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton'])
+        && m.keys().hasAll(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton', 'devCreditText', 'devCreditUrl'])
         && m.keys().hasOnly(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton', 'devCreditText', 'devCreditUrl'])
         && validStr(m.brandName, 100)
         && validStr(m.tagline, 160)
