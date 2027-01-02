@@ -837,7 +837,7 @@ export function AdminStudioModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[var(--bg)] text-[var(--ink)]"
+      className="fixed inset-0 z-[80] flex flex-col bg-[var(--bg)] text-[var(--ink)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-studio-title"
@@ -946,7 +946,7 @@ export function AdminStudioModal({
         </aside>
 
         {/* Main Workspace */}
-        <main className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
+        <main className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8 pb-28 sm:pb-8">
           <div className="max-w-5xl mx-auto space-y-6">
             {!hasLiveData && isAdmin && (
               <div className="p-4 border border-[var(--gold)]/60 bg-[var(--gold)]/10 flex flex-wrap items-center justify-between gap-4">

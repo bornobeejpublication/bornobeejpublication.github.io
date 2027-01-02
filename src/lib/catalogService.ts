@@ -551,6 +551,15 @@ function clampCmsHex(hex: string, fallback: string): string {
   return HEX_COLOR_PATTERN.test(trimmed) ? trimmed : fallback;
 }
 
+function normalizeWebUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || trimmed.startsWith('#')) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
 export async function saveSiteContent(input: SiteContent): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('প্রথমে লগইন করুন।');
@@ -578,6 +587,8 @@ export async function saveSiteContent(input: SiteContent): Promise<void> {
       loginButton: clamp(input.brand.loginButton, LIMITS.cmsNavLabel),
       adminButton: clamp(input.brand.adminButton, LIMITS.cmsNavLabel),
       moderatorButton: clamp(input.brand.moderatorButton, LIMITS.cmsNavLabel),
+      devCreditText: clamp(input.brand.devCreditText ?? '', LIMITS.cmsDevCredit),
+      devCreditUrl: clamp(normalizeWebUrl(input.brand.devCreditUrl ?? ''), LIMITS.cmsDevUrl),
     },
     hero: {
       headlineLine1: clamp(input.hero.headlineLine1, LIMITS.cmsHeroLine),

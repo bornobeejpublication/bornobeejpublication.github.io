@@ -231,8 +231,9 @@ export function SiteContentEditor({
                 <input
                   id="cms-dev-credit"
                   maxLength={LIMITS.cmsDevCredit}
-                  value={draft.brand.devCreditText || 'Bornobeej Tech'}
+                  value={draft.brand.devCreditText ?? ''}
                   onChange={(e) => updateBrand({ devCreditText: e.target.value })}
+                  placeholder="Bornobeej Tech"
                   className={inputClass}
                 />
               </div>
@@ -243,8 +244,9 @@ export function SiteContentEditor({
                 <input
                   id="cms-dev-url"
                   maxLength={LIMITS.cmsDevUrl}
-                  value={draft.brand.devCreditUrl || 'https://bornobeejpublication.github.io'}
+                  value={draft.brand.devCreditUrl ?? ''}
                   onChange={(e) => updateBrand({ devCreditUrl: e.target.value })}
+                  placeholder="https://bornobeejpublication.github.io"
                   className={inputClass}
                 />
               </div>

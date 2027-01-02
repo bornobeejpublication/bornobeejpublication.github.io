@@ -2154,32 +2154,41 @@ export default function App() {
       )}
 
       {/* Rokomari-Style Mobile Bottom Navigation Bar */}
-      <MobileBottomNav
-        cartCount={cartCount}
-        wishlistCount={wishlistIds.length}
-        activeWishlist={wishlistFilterActive}
-        onHome={() => {
-          setWishlistFilterActive(false);
-          if (selectedWriter) {
-            closeWriterProfile(false);
-          } else {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        }}
-        onCategories={() => {
-          setWishlistFilterActive(false);
-          navigateHomeSection('books');
-        }}
-        onWishlist={() => {
-          setWishlistFilterActive(true);
-          navigateHomeSection('books');
-        }}
-        onCart={() => setCartOpen(true)}
-        onAccount={() => {
-          clearAuthError();
-          setAccountOpen(true);
-        }}
-      />
+      {!adminOpen &&
+        !cartOpen &&
+        !accountOpen &&
+        !orderTrackOpen &&
+        !policyOpen &&
+        !manuscriptOpen &&
+        !selectedBook &&
+        !lookInsideBook && (
+          <MobileBottomNav
+            cartCount={cartCount}
+            wishlistCount={wishlistIds.length}
+            activeWishlist={wishlistFilterActive}
+            onHome={() => {
+              setWishlistFilterActive(false);
+              if (selectedWriter) {
+                closeWriterProfile(false);
+              } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            onCategories={() => {
+              setWishlistFilterActive(false);
+              navigateHomeSection('books');
+            }}
+            onWishlist={() => {
+              setWishlistFilterActive(true);
+              navigateHomeSection('books');
+            }}
+            onCart={() => setCartOpen(true)}
+            onAccount={() => {
+              clearAuthError();
+              setAccountOpen(true);
+            }}
+          />
+        )}
 
       {/* Modals & Drawers */}
       <CartDrawer

@@ -109,7 +109,7 @@ service cloud.firestore {
     function isValidCmsBrand(m) {
       return m is map
         && m.keys().hasAll(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton'])
-        && m.keys().hasOnly(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton'])
+        && m.keys().hasOnly(['brandName', 'tagline', 'logoUrl', 'pageTitle', 'copyrightText', 'navBooks', 'navWriters', 'navAbout', 'navContact', 'loginButton', 'adminButton', 'moderatorButton', 'devCreditText', 'devCreditUrl'])
         && validStr(m.brandName, 100)
         && validStr(m.tagline, 160)
         && isValidAssetOrImage(m.logoUrl)
@@ -121,7 +121,9 @@ service cloud.firestore {
         && validStr(m.navContact, 40)
         && validStr(m.loginButton, 40)
         && validStr(m.adminButton, 40)
-        && validStr(m.moderatorButton, 40);
+        && validStr(m.moderatorButton, 40)
+        && (!('devCreditText' in m) || validStr(m.devCreditText, 100))
+        && (!('devCreditUrl' in m) || isValidNavOrUrl(m.devCreditUrl));
     }
 
     function isValidCmsHero(m) {
