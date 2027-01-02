@@ -166,17 +166,17 @@ export function HeroSlider({
         )}
 
         <div
-          className={`relative z-10 px-4 py-5 sm:px-8 sm:py-7 md:px-10 md:py-8 min-h-[11.5rem] sm:min-h-[13.5rem] md:min-h-[16rem] grid items-center gap-3 sm:gap-6 ${
+          className={`relative z-10 px-4 py-6 sm:px-8 sm:py-8 md:px-10 md:py-9 min-h-[12.5rem] sm:min-h-[15rem] md:min-h-[17.5rem] grid items-center gap-4 sm:gap-6 ${
             !slide.imageUrl && toggles.showHeroStack
               ? 'grid-cols-[1.3fr_0.9fr] sm:grid-cols-[1.25fr_1fr]'
               : 'grid-cols-1'
           }`}
         >
           <div className="max-w-[36rem]">
-            <p className="text-[10px] sm:text-xs text-[var(--gold)] font-medium tracking-wide mb-1 sm:mb-1.5">
+            <p className="text-[11px] sm:text-xs md:text-[13px] text-[var(--gold)] font-medium tracking-wide mb-1.5 sm:mb-2">
               {slide.kicker}
             </p>
-            <h1 className="font-display text-base sm:text-2xl md:text-3xl lg:text-[2rem] leading-tight text-[#f7f9f7] mb-1.5 sm:mb-2.5 font-bold">
+            <h1 className="font-display text-lg sm:text-3xl md:text-[2.35rem] leading-tight text-[#f7f9f7] mb-2 sm:mb-3 font-bold">
               {slide.titleLine1}
               {slide.titleLine2 && (
                 <>
@@ -186,24 +186,24 @@ export function HeroSlider({
               )}
             </h1>
             {slide.subtitle && (
-              <p className="text-[#dce6e1] text-[11px] sm:text-xs md:text-sm max-w-[30rem] mb-2.5 sm:mb-4 leading-relaxed line-clamp-2 md:line-clamp-3">
+              <p className="text-[#dce6e1] text-[11px] sm:text-xs md:text-[15px] max-w-[30rem] mb-3.5 sm:mb-5 leading-relaxed line-clamp-2 md:line-clamp-3">
                 {slide.subtitle}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={slide.primaryAction}
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 bg-[var(--gold)] text-[#111827] text-[11px] sm:text-xs md:text-sm font-semibold rounded-[3px] border border-[var(--gold)] hover:brightness-95 transition whitespace-nowrap cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 bg-[var(--gold)] text-[#111827] text-xs sm:text-sm font-semibold rounded-[3px] border border-[var(--gold)] hover:brightness-95 transition whitespace-nowrap cursor-pointer shadow-sm"
               >
                 <span>{slide.primaryLabel}</span>
-                <ArrowRight className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
+                <ArrowRight className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
               </button>
               {slide.secondaryLabel && slide.secondaryAction && (
                 <button
                   type="button"
                   onClick={slide.secondaryAction}
-                  className="hidden xs:inline-flex sm:inline-flex items-center px-2.5 sm:px-3.5 py-1.5 sm:py-2 border border-[#d6e3dc]/50 text-[#f1f5f2] text-[11px] sm:text-xs md:text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[3px] transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden xs:inline-flex sm:inline-flex items-center px-3 sm:px-4 py-2 sm:py-2.5 border border-[#d6e3dc]/50 text-[#f1f5f2] text-xs sm:text-sm hover:border-[var(--gold)] hover:text-[var(--gold)] rounded-[3px] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {slide.secondaryLabel}
                 </button>
@@ -213,7 +213,7 @@ export function HeroSlider({
 
           {!slide.imageUrl && toggles.showHeroStack && (
             <div
-              className="flex justify-center items-center h-[7.5rem] sm:h-[10.5rem] md:h-[13.5rem] select-none shrink-0"
+              className="flex justify-center items-center h-[8rem] sm:h-[11rem] md:h-[14rem] select-none shrink-0"
               aria-hidden="true"
             >
               <div

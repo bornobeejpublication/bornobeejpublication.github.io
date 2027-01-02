@@ -25,7 +25,7 @@ service cloud.firestore {
     }
 
     function authEmail() {
-      return request.auth.token.email.lower();
+      return request.auth.token.email;
     }
 
     function isValidId(id) {
@@ -44,7 +44,10 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerified() && authEmail() == 'bornobijwebsite@gmail.com';
+      return isVerified() && (
+        request.auth.token.email == 'bornobijwebsite@gmail.com'
+        || request.auth.token.email.matches('(?i)^bornobijwebsite@gmail\\.com$')
+      );
     }
 
     function hasAccessRole(emailKey) {
@@ -122,8 +125,8 @@ service cloud.firestore {
         && validStr(m.loginButton, 40)
         && validStr(m.adminButton, 40)
         && validStr(m.moderatorButton, 40)
-        && (!('devCreditText' in m) || validStr(m.devCreditText, 100))
-        && (!('devCreditUrl' in m) || isValidNavOrUrl(m.devCreditUrl));
+        && validStr(m.devCreditText, 100)
+        && validStr(m.devCreditUrl, 300);
     }
 
     function isValidCmsHero(m) {
@@ -631,7 +634,7 @@ service cloud.firestore {
       allow get: if isValidId(infoId) && infoId in ['main', 'content', 'storefront'];
       allow list: if false;
 
-      allow create: if isVerified()
+      allow create, update: if isVerified()
         && isValidId(infoId)
         && (
           (infoId == 'main' && isValidSiteInfo(incoming()))
@@ -640,29 +643,6 @@ service cloud.firestore {
         )
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && isAdmin();
-
-      allow update: if isVerified()
-        && isValidId(infoId)
-        && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time
-        && (
-          (
-            infoId == 'main'
-            && isValidSiteInfo(incoming())
-            && incoming().diff(existing()).affectedKeys().hasOnly(['about', 'email', 'phone', 'address', 'blogUrl', 'founder', 'facebookName', 'facebookUrl', 'updatedBy', 'updatedAt'])
-          )
-          || (
-            infoId == 'content'
-            && isValidSiteContent(incoming())
-            && incoming().diff(existing()).affectedKeys().hasOnly(['brand', 'hero', 'books', 'writers', 'contact', 'ui', 'toggles', 'updatedBy', 'updatedAt'])
-          )
-          || (
-            infoId == 'storefront'
-            && isValidStorefront(incoming())
-            && incoming().diff(existing()).affectedKeys().hasOnly(['announcementEnabled', 'announcementText', 'announcementLink', 'updatedBy', 'updatedAt'])
-          )
-        )
         && isAdmin();
 
       allow delete: if false;

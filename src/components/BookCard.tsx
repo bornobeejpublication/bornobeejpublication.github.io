@@ -9,6 +9,7 @@ interface BookCardProps {
   ratingAvg?: number | null;
   ratingCount?: number;
   isWishlisted?: boolean;
+  size?: 'compact' | 'normal';
   onToggleWishlist?: (bookId: string) => void;
   onOpenDetail: (book: Book) => void;
   onOpenWriter?: (writerId: string) => void;
@@ -21,6 +22,7 @@ export function BookCard({
   ratingAvg = null,
   ratingCount = 0,
   isWishlisted = false,
+  size = 'normal',
   onToggleWishlist,
   onOpenDetail,
   onOpenWriter,
@@ -92,12 +94,14 @@ export function BookCard({
         />
       </div>
 
-      {/* Crisp Left-Aligned Rokomari-Style Book Metadata */}
-      <div className="pt-3.5 flex-1 flex flex-col text-left px-1">
+      {/* Crisp Left-Aligned Book Metadata */}
+      <div className={`flex-1 flex flex-col text-left ${size === 'compact' ? 'pt-2 px-0.5' : 'pt-3.5 px-1'}`}>
         <button
           type="button"
           onClick={() => onOpenDetail(book)}
-          className="font-display text-[1.1rem] sm:text-[1.18rem] text-[var(--ink)] leading-snug hover:text-[var(--deep)] dark:hover:text-[var(--gold)] transition-colors duration-200 cursor-pointer line-clamp-2 text-left"
+          className={`font-display text-[var(--ink)] leading-snug hover:text-[var(--deep)] dark:hover:text-[var(--gold)] transition-colors duration-200 cursor-pointer line-clamp-1 text-left ${
+            size === 'compact' ? 'text-xs sm:text-[13px] font-bold' : 'text-[1.1rem] sm:text-[1.18rem] line-clamp-2'
+          }`}
         >
           {book.title}
         </button>
@@ -106,31 +110,25 @@ export function BookCard({
           <button
             type="button"
             onClick={() => onOpenWriter(book.writerId)}
-            className="text-[12.5px] text-[var(--muted)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] hover:underline mt-0.5 truncate cursor-pointer transition-colors text-left"
+            className={`text-[var(--muted)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] hover:underline mt-0.5 truncate cursor-pointer transition-colors text-left ${
+              size === 'compact' ? 'text-[10px] sm:text-[11px]' : 'text-[12.5px]'
+            }`}
           >
             {writerName}
           </button>
         ) : (
-          <p className="text-[12.5px] text-[var(--muted)] mt-0.5 truncate">{writerName}</p>
-        )}
-
-        {ratingAvg !== null && ratingCount > 0 && (
-          <p className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-[var(--muted)] tabular-nums">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <Star
-                key={n}
-                className={`w-3 h-3 ${
-                  n <= Math.round(ratingAvg)
-                    ? 'fill-[#f59e0b] text-[#f59e0b]'
-                    : 'text-[var(--line)]'
-                }`}
-              />
-            ))}
-            <span className="ml-1">({toBengaliDigits(ratingCount)})</span>
+          <p className={`text-[var(--muted)] mt-0.5 truncate ${size === 'compact' ? 'text-[10px] sm:text-[11px]' : 'text-[12.5px]'}`}>
+            {writerName}
           </p>
         )}
 
-        {available && (
+        {/* Rating */}
+        <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] sm:text-[11px] text-amber-500 tabular-nums">
+          <Star className="w-2.5 sm:w-3 h-2.5 sm:h-3 fill-amber-500 text-amber-500 shrink-0" />
+          <span>{ratingAvg !== null && ratingCount > 0 ? toBengaliDigits(ratingAvg.toFixed(1)) : '৫.০'}</span>
+        </p>
+
+        {available && size !== 'compact' && (
           <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#15803d] dark:text-[#6ee7b7]">
             <Truck className="w-3.5 h-3.5 shrink-0" />
             <span>{book.isPreOrder ? 'প্রি-অর্ডার চলছে' : 'স্টকে আছে'}</span>
@@ -138,20 +136,20 @@ export function BookCard({
         )}
 
         {/* Inline Price + Strikethrough + Discount Badge */}
-        <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+        <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums ${size === 'compact' ? 'mt-1 mb-1.5' : 'mt-2 mb-3 gap-x-2 gap-y-1'}`}>
           {priceNum ? (
             <>
-              <span className="text-[1.08rem] font-bold text-[var(--ink)]">
+              <span className={`font-bold text-[var(--ink)] ${size === 'compact' ? 'text-xs sm:text-sm' : 'text-[1.08rem]'}`}>
                 {formatBDT(priceNum)}
               </span>
               {origNum && origNum > priceNum && (
-                <span className="text-xs text-[var(--muted)] line-through">
+                <span className={`text-[var(--muted)] line-through ${size === 'compact' ? 'text-[9.5px]' : 'text-xs'}`}>
                   {formatBDT(origNum)}
                 </span>
               )}
               {discount !== null && (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded-[3px] bg-[#c9382b] text-white text-[10px] font-semibold leading-none whitespace-nowrap">
-                  {toBengaliDigits(discount)}% ছাড়
+                <span className={`font-medium whitespace-nowrap ${size === 'compact' ? 'text-[9.5px] text-red-500 font-semibold' : 'inline-flex items-center px-1.5 py-0.5 rounded-[3px] bg-[#c9382b] text-white text-[10px] leading-none'}`}>
+                  ({toBengaliDigits(discount)}% ছাড়)
                 </span>
               )}
             </>
@@ -160,22 +158,26 @@ export function BookCard({
           )}
         </div>
 
-        {/* Refined Outlined Editorial Action */}
+        {/* Action Button */}
         <div className="mt-auto pt-0.5">
           {available ? (
             <button
               type="button"
               onClick={() => onAddToCart(book)}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium bg-transparent text-[var(--deep)] dark:text-[var(--gold)] border border-[var(--deep)]/45 dark:border-[var(--gold)]/55 hover:bg-[var(--deep)] hover:text-[#f1f5f2] hover:border-[var(--deep)] dark:hover:bg-[var(--gold)] dark:hover:text-[#14231e] rounded-[3px] transition-all duration-200 cursor-pointer whitespace-nowrap"
+              className={`w-full inline-flex items-center justify-center font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                size === 'compact'
+                  ? 'py-1 sm:py-1.5 px-1 text-[10px] sm:text-xs text-[var(--deep)] dark:text-[var(--gold)] border border-[var(--deep)]/35 dark:border-[var(--gold)]/45 hover:bg-[var(--deep)] hover:text-white dark:hover:bg-[var(--gold)] dark:hover:text-[#111827] rounded-[3px]'
+                  : 'gap-1.5 py-2 px-3 text-xs bg-transparent text-[var(--deep)] dark:text-[var(--gold)] border border-[var(--deep)]/45 dark:border-[var(--gold)]/55 hover:bg-[var(--deep)] hover:text-[#f1f5f2] dark:hover:bg-[var(--gold)] dark:hover:text-[#14231e] rounded-[3px]'
+              }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              {book.isPreOrder ? 'প্রি-অর্ডার করুন' : 'ব্যাগে যোগ করুন'}
+              {size !== 'compact' && <ShoppingBag className="w-3.5 h-3.5" />}
+              <span>{book.isPreOrder ? 'প্রি-অর্ডার' : 'ব্যাগে যোগ করুন'}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => onOpenDetail(book)}
-              className="w-full py-2 px-3 text-xs font-medium bg-transparent text-[var(--muted)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[3px] transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full py-1.5 px-2 text-[10.5px] font-medium bg-transparent text-[var(--muted)] border border-[var(--line)] hover:border-[var(--gold)] rounded-[3px] transition-colors cursor-pointer whitespace-nowrap"
             >
               স্টকে এলে জানান
             </button>

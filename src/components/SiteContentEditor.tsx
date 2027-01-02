@@ -222,35 +222,6 @@ export function SiteContentEditor({
                 />
               </div>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <div>
-                <label htmlFor="cms-dev-credit" className={labelClass}>
-                  ডেভেলপার ক্রেডিট নাম (Developed by ...)
-                </label>
-                <input
-                  id="cms-dev-credit"
-                  maxLength={LIMITS.cmsDevCredit}
-                  value={draft.brand.devCreditText ?? ''}
-                  onChange={(e) => updateBrand({ devCreditText: e.target.value })}
-                  placeholder="Bornobeej Tech"
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label htmlFor="cms-dev-url" className={labelClass}>
-                  ডেভেলপার ক্রেডিট হাইপারলিংক (URL)
-                </label>
-                <input
-                  id="cms-dev-url"
-                  maxLength={LIMITS.cmsDevUrl}
-                  value={draft.brand.devCreditUrl ?? ''}
-                  onChange={(e) => updateBrand({ devCreditUrl: e.target.value })}
-                  placeholder="https://bornobeejpublication.github.io"
-                  className={inputClass}
-                />
-              </div>
-            </div>
           </div>
 
           <div className={groupCardClass}>

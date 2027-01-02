@@ -9,6 +9,7 @@ import type {
   SiteInfo,
 } from '../types';
 import { formatBDT, toBengaliDigits } from '../lib/price';
+import { downloadInvoiceImage } from '../lib/invoiceCanvas';
 
 export interface InvoiceData {
   orderCode: string;
@@ -66,6 +67,10 @@ export function InvoiceModal({
   siteInfo,
   onClose,
 }: InvoiceModalProps) {
+  const [downloadingPng, setDownloadingPng] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!invoice) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -79,6 +84,11 @@ export function InvoiceModal({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [invoice, onClose]);
+
+  useEffect(() => {
+    setDownloadSuccess(false);
+    setDownloadError(null);
+  }, [invoice]);
 
   if (!invoice) return null;
 
@@ -97,7 +107,7 @@ export function InvoiceModal({
       `মোবাইল: ${invoice.phone}`,
       invoice.customerEmail ? `ইমেইল: ${invoice.customerEmail}` : '',
       `ঠিকানা: ${invoice.address}`,
-      `এলাকা: ${DELIVERY_ZONE_LABELS[invoice.deliveryZone]}`,
+      `এলাকা: ${DELIVERY_ZONE_LABELS[invoice.deliveryZone] ?? invoice.deliveryZone}`,
       `পেমেন্ট: ${PAYMENT_LABELS[invoice.paymentMethod] ?? 'ক্যাশ অন ডেলিভারি'}${
         invoice.bkashTrxId ? ` (${invoice.bkashTrxId})` : ''
       }`,
@@ -131,32 +141,56 @@ export function InvoiceModal({
     link.download = `invoice-${invoice.orderCode}.txt`;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }, 250);
   };
 
-  const [downloadingPng, setDownloadingPng] = useState(false);
-
   const handleDownloadPng = async () => {
-    const el = document.getElementById('printable-invoice');
-    if (!el) return;
     setDownloadingPng(true);
+    setDownloadSuccess(false);
+    setDownloadError(null);
     try {
-      const html2canvas = (await import('html2canvas')).default;
-      const canvas = await html2canvas(el, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-      });
-      const dataUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.href = dataUrl;
-      link.download = `invoice-${invoice.orderCode}.png`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const ok = await downloadInvoiceImage(invoice, brandName, brandPhone, brandAddress);
+      if (ok) {
+        setDownloadSuccess(true);
+        setTimeout(() => setDownloadSuccess(false), 3000);
+        return;
+      }
+
+      // Fallback: html2canvas with Blob URL
+      const el = document.getElementById('printable-invoice');
+      if (el) {
+        const html2canvas = (await import('html2canvas')).default;
+        const canvas = await html2canvas(el, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+        });
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/png'),
+        );
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `invoice-${invoice.orderCode}.png`;
+          document.body.appendChild(link);
+          link.click();
+          setTimeout(() => {
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+          }, 250);
+          setDownloadSuccess(true);
+          setTimeout(() => setDownloadSuccess(false), 3000);
+          return;
+        }
+      }
+      setDownloadError('ডাউনলোড করা যায়নি। দয়া করে "রশিদ ডাউনলোড" বা "প্রিন্ট / PDF সেভ" ব্যবহার করুন।');
     } catch (err) {
       console.error('PNG download error:', err);
+      setDownloadError('ডাউনলোড করা যায়নি। দয়া করে "রশিদ ডাউনলোড" বা "প্রিন্ট / PDF সেভ" ব্যবহার করুন।');
     } finally {
       setDownloadingPng(false);
     }
@@ -276,6 +310,12 @@ export function InvoiceModal({
           </p>
         )}
 
+        {downloadError && (
+          <p className="text-xs text-[#991b1b] bg-[#fef2f2] border border-[#fecaca] p-2.5 rounded-[2px] print-hidden-controls">
+            {downloadError}
+          </p>
+        )}
+
         <div className="flex flex-wrap items-center justify-end gap-2 pt-2 print-hidden-controls">
           <button
             type="button"
@@ -297,10 +337,14 @@ export function InvoiceModal({
             type="button"
             onClick={handleDownloadPng}
             disabled={downloadingPng}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs border border-[#cfd9d3] text-[#0f3b30] hover:bg-[#f5f7f4] rounded-[2px] cursor-pointer disabled:opacity-50"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs border rounded-[2px] cursor-pointer disabled:opacity-50 transition-colors ${
+              downloadSuccess
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'border-[#cfd9d3] text-[#0f3b30] hover:bg-[#f5f7f4]'
+            }`}
           >
-            <FileImage className="w-3.5 h-3.5 text-[#0f3b30]" />
-            {downloadingPng ? 'তৈরি হচ্ছে...' : 'PNG ডাউনলোড'}
+            <FileImage className={`w-3.5 h-3.5 ${downloadSuccess ? 'text-white' : 'text-[#0f3b30]'}`} />
+            {downloadingPng ? 'তৈরি হচ্ছে...' : downloadSuccess ? 'ডাউনলোড সম্পন্ন!' : 'PNG ডাউনলোড'}
           </button>
           <button
             type="button"

@@ -113,7 +113,7 @@ export function MobileBottomNav({
           className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
         >
           <User className="w-5 h-5 stroke-[1.9]" />
-          <span className="text-[10.5px] mt-0.5 tracking-tight">একাউন্ট</span>
+          <span className="text-[10.5px] mt-0.5 tracking-tight">অ্যাকাউন্ট</span>
         </button>
       </div>
     </nav>

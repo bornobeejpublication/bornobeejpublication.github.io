@@ -39,7 +39,7 @@ export function BookShelfCarousel({
     if (combos.length > 0) {
       result.push({
         id: 'combos',
-        label: 'বিশেষ কম্বো প্যাকেজ',
+        label: 'বিশেষ অফার',
         kind: 'combo',
         books: [],
         combos,
@@ -133,8 +133,8 @@ export function BookShelfCarousel({
               id="offers-heading"
               className="font-display text-xl sm:text-2xl text-white flex items-center gap-2.5"
             >
-              <Package className="w-5 h-5 text-[var(--gold)] shrink-0" aria-hidden="true" />
-              <span>বাক্স ভর্তি বই ও বিশেষ অফার</span>
+              <Package className="w-5 h-5 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>বিশেষ অফার ও প্যাকেজ</span>
             </h2>
             <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-[var(--gold)] text-[#14231e] text-xs font-semibold tracking-wide shrink-0">
               বিশেষ ছাড় চলছে

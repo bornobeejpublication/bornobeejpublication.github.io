@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
+  ChevronRight,
   ExternalLink,
   Feather,
   Heart,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
 import { AdminStudioModal } from './components/AdminStudioModal';
+import { BestsellerBanner } from './components/BestsellerBanner';
 import { BookCard } from './components/BookCard';
 import { BookDetailModal } from './components/BookDetailModal';
 import { BookShelfCarousel } from './components/BookShelfCarousel';
@@ -1211,7 +1213,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Crisp Sticky Rokomari-Style Header with Pill Search Bar */}
+      {/* Crisp Sticky White Header with Pill Search Bar */}
       <header className="sticky top-0 z-40 bg-[var(--surface)]/95 backdrop-blur-sm border-b border-[var(--line)]/70 shadow-[0_2px_10px_-6px_rgba(15,59,48,0.12)]">
         <div className="max-w-[78rem] mx-auto px-3 sm:px-6 h-14 sm:h-[4.6rem] flex items-center justify-between gap-2 sm:gap-6">
           <a
@@ -1238,7 +1240,7 @@ export default function App() {
             <span className="xs:hidden sm:hidden">বর্ণবীজ</span>
           </a>
 
-          {/* Desktop Rounded Pill Search Bar */}
+          {/* Rounded Pill Search Bar */}
           <div ref={searchContainerRef} className="flex-1 min-w-0 max-w-2xl relative">
             <form
               onSubmit={handleSearchSubmit}
@@ -1350,7 +1352,7 @@ export default function App() {
       {/* Clean White Sub-Navigation Bar with "সকল ক্যাটাগরি" Dropdown */}
       <nav
         aria-label="বিভাগ ও মেনু"
-        className="bg-[var(--surface)] text-[var(--ink)] border-b border-[var(--line)] relative z-30 overflow-hidden"
+        className="bg-[var(--surface)] text-[var(--ink)] border-b border-[var(--line)] relative z-30"
       >
         <div className="max-w-[78rem] mx-auto px-3 sm:px-6 h-11 sm:h-12 flex items-center gap-3 sm:gap-6 min-w-0">
           {toggles.showBooksSection && (
@@ -1402,9 +1404,9 @@ export default function App() {
             </div>
           )}
 
-          <div className="flex-1 min-w-0 flex items-center gap-4 sm:gap-6 overflow-x-auto text-[13px] sm:text-sm h-full">
+          <div className="flex-1 min-w-0 flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar text-[13px] sm:text-sm h-full">
             {toggles.showBooksSection &&
-              categoryEntries.slice(0, 5).map((cat) => {
+              categoryEntries.slice(0, 6).map((cat) => {
                 const isSelected = !selectedWriter && effectiveCategory === cat.label;
                 return (
                   <button
@@ -1534,7 +1536,54 @@ export default function App() {
               />
             )}
 
-            {/* Rokomari-Style "বাক্স ভর্তি বই ও বিশেষ অফার" Tier Carousel */}
+            {/* "নতুন প্রকাশনা" (New Releases) section */}
+            {isDefaultView && publicBooks.length > 0 && (
+              <section aria-labelledby="new-release-heading" className="pt-6 sm:pt-8">
+                <div className="flex items-center justify-between mb-3">
+                  <h3
+                    id="new-release-heading"
+                    className="font-display font-bold text-lg sm:text-xl text-[var(--ink)]"
+                  >
+                    নতুন প্রকাশনা
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCategory('');
+                      navigateHomeSection('books');
+                    }}
+                    className="text-xs sm:text-sm font-semibold text-[var(--deep)] dark:text-[var(--gold)] hover:underline cursor-pointer inline-flex items-center gap-0.5"
+                  >
+                    <span>সব দেখুন</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 sm:gap-4">
+                  {(newReleaseBooks.length >= 3 ? newReleaseBooks.slice(0, 6) : publicBooks.slice(0, 6)).map((b) => (
+                    <BookCard
+                      key={b.id}
+                      book={b}
+                      writerName={writerById.get(b.writerId)?.name ?? 'অজ্ঞাত লেখক'}
+                      ratingAvg={ratingByBookId.get(b.id)?.sum ? (ratingByBookId.get(b.id)!.sum / ratingByBookId.get(b.id)!.count) : null}
+                      ratingCount={ratingByBookId.get(b.id)?.count ?? 0}
+                      isWishlisted={wishlistSet.has(b.id)}
+                      size="compact"
+                      onOpenDetail={openBookDetail}
+                      onOpenWriter={openWriterProfile}
+                      onAddToCart={handleAddToCart}
+                      onToggleWishlist={toggleWishlist}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* "সেরা বিক্রিত বই" Bestseller Banner Card matching Image 2 */}
+            {isDefaultView && (
+              <BestsellerBanner books={publicBooks} onOpenBook={openBookDetail} />
+            )}
+
+            {/* "বিশেষ অফার ও প্যাকেজ" Tier Carousel matching Image 2 */}
             {isDefaultView && publicBooks.length > 0 && (
               <BookShelfCarousel
                 books={publicBooks}
