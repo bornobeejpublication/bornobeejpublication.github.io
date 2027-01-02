@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Download, Printer, X } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Download, FileImage, Printer, X } from 'lucide-react';
 import type {
   DeliveryZone,
   OrderItem,
@@ -135,6 +135,33 @@ export function InvoiceModal({
     URL.revokeObjectURL(url);
   };
 
+  const [downloadingPng, setDownloadingPng] = useState(false);
+
+  const handleDownloadPng = async () => {
+    const el = document.getElementById('printable-invoice');
+    if (!el) return;
+    setDownloadingPng(true);
+    try {
+      const html2canvas = (await import('html2canvas')).default;
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `invoice-${invoice.orderCode}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      console.error('PNG download error:', err);
+    } finally {
+      setDownloadingPng(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/70 print-invoice-backdrop"
@@ -265,6 +292,15 @@ export function InvoiceModal({
           >
             <Download className="w-3.5 h-3.5" />
             রশিদ ডাউনলোড
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadPng}
+            disabled={downloadingPng}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs border border-[#cfd9d3] text-[#0f3b30] hover:bg-[#f5f7f4] rounded-[2px] cursor-pointer disabled:opacity-50"
+          >
+            <FileImage className="w-3.5 h-3.5 text-[#0f3b30]" />
+            {downloadingPng ? 'তৈরি হচ্ছে...' : 'PNG ডাউনলোড'}
           </button>
           <button
             type="button"
