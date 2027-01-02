@@ -23,12 +23,25 @@ export function MobileBottomNav({
   onAccount,
 }: MobileBottomNavProps) {
   const itemBase =
-    'relative flex-1 flex flex-col items-center justify-center py-1.5 transition-colors cursor-pointer select-none';
+    'relative flex-1 flex flex-col items-center justify-center py-1 transition-colors cursor-pointer select-none active:scale-95';
 
   return (
     <nav
       aria-label="মোবাইল নেভিগেশন"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white dark:bg-[#0A2540] border-t border-[#E2E8F0] dark:border-[#1E3A5F] shadow-[0_-3px_12px_rgba(0,0,0,0.06)] pb-[env(safe-area-inset-bottom)]"
+      className="mobile-bottom-nav-fixed md:hidden bg-white dark:bg-[#0A2540] border-t border-[#E2E8F0] dark:border-[#1E3A5F] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] pb-[env(safe-area-inset-bottom,0px)]"
+      style={{
+        position: 'fixed',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        width: '100%',
+        zIndex: 60,
+        transform: 'translate3d(0, 0, 0)',
+        WebkitTransform: 'translate3d(0, 0, 0)',
+        willChange: 'transform',
+        backfaceVisibility: 'hidden',
+        WebkitBackfaceVisibility: 'hidden',
+      }}
     >
       <div className="flex items-center h-[54px] max-w-lg mx-auto px-1">
         {/* 1. হোম */}

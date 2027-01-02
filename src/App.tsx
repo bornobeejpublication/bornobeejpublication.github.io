@@ -1125,7 +1125,7 @@ export default function App() {
     storefrontConfig.announcementEnabled && Boolean(storefrontConfig.announcementText.trim());
 
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)] pb-16 md:pb-0">
+    <div id="top" className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)] pb-20 md:pb-0">
       {/* Slim Top Announcement Bar */}
       {showAnnouncement && (
         <div className="bg-[var(--deep)] text-[#f3efe5] border-b border-[var(--gold)]/40 text-[12px] sm:text-[13px]">
