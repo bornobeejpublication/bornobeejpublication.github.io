@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { HeroBanner, SiteContent } from '../types';
 
@@ -126,6 +126,8 @@ export function HeroSlider({
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [interactionTick, setInteractionTick] = useState(0);
+  const touchStartXRef = useRef<number | null>(null);
 
   const count = slides.length;
   const activeIndex = index % count;
@@ -134,10 +136,16 @@ export function HeroSlider({
   useEffect(() => {
     if (paused || count <= 1) return;
     const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       setIndex((prev) => (prev + 1) % count);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, [paused, count]);
+  }, [paused, count, interactionTick]);
+
+  const goToSlide = (nextIdx: number) => {
+    setIndex(((nextIdx % count) + count) % count);
+    setInteractionTick((t) => t + 1);
+  };
 
   return (
     <section
@@ -146,8 +154,25 @@ export function HeroSlider({
       aria-label="প্রধান প্রদর্শনী"
     >
       <div
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') setPaused(true);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setPaused(false);
+        }}
+        onTouchStart={(e) => {
+          touchStartXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = touchStartXRef.current;
+          touchStartXRef.current = null;
+          if (startX === null || count <= 1) return;
+          const endX = e.changedTouches[0]?.clientX ?? startX;
+          const delta = endX - startX;
+          if (Math.abs(delta) > 45) {
+            goToSlide(delta < 0 ? activeIndex + 1 : activeIndex - 1);
+          }
+        }}
         className={`relative rounded-xl overflow-hidden shadow-sm border border-[var(--line)] ${slide.bgClass} text-[#f1f5f2] transition-colors duration-500`}
       >
         {slide.imageUrl && (
@@ -261,7 +286,7 @@ export function HeroSlider({
                   type="button"
                   aria-label={`স্লাইড ${idx + 1}`}
                   aria-pressed={idx === activeIndex}
-                  onClick={() => setIndex(idx)}
+                  onClick={() => goToSlide(idx)}
                   className={`h-1.5 sm:h-2 rounded-full transition-all cursor-pointer ${
                     idx === activeIndex ? 'w-5 sm:w-7 bg-[var(--gold)]' : 'w-1.5 sm:w-2 bg-white/40 hover:bg-white/70'
                   }`}
@@ -273,7 +298,7 @@ export function HeroSlider({
               <button
                 type="button"
                 aria-label="আগের স্লাইড"
-                onClick={() => setIndex((prev) => (prev - 1 + count) % count)}
+                onClick={() => goToSlide(activeIndex - 1)}
                 className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-white/30 hover:border-[var(--gold)] hover:text-[var(--gold)] grid place-items-center cursor-pointer transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -281,7 +306,7 @@ export function HeroSlider({
               <button
                 type="button"
                 aria-label="পরের স্লাইড"
-                onClick={() => setIndex((prev) => (prev + 1) % count)}
+                onClick={() => goToSlide(activeIndex + 1)}
                 className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-white/30 hover:border-[var(--gold)] hover:text-[var(--gold)] grid place-items-center cursor-pointer transition-colors"
               >
                 <ChevronRight className="w-3.5 h-3.5" />

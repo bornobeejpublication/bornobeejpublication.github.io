@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ExternalLink, MessageCircle, Moon, Phone, Sun, X } from 'lucide-react';
 import type { SiteContent, SiteInfo } from '../types';
+import { DEFAULT_SITE_CONTENT } from '../lib/defaultSiteContent';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { PolicyTab } from './PolicyModal';
 
@@ -49,9 +50,9 @@ export function StoreFooter({
   return (
     <>
       <footer className="mt-8 w-full overflow-hidden bg-[var(--deep)] text-[#d5e2db] border-t-2 border-t-[var(--gold)]/60">
-        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-7 sm:py-10 lg:py-12 grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-6 lg:gap-8 text-xs sm:text-sm">
+        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-5 sm:py-10 lg:py-12 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-4 lg:gap-8 text-[11px] sm:text-sm">
           {/* Column 1: Brand */}
-          <div className="col-span-2 lg:col-span-1 flex flex-wrap lg:flex-col items-center lg:items-start justify-between gap-3 pb-4 lg:pb-0 border-b border-white/10 lg:border-b-0">
+          <div className="col-span-2 lg:col-span-1 flex flex-wrap lg:flex-col items-center lg:items-start justify-between gap-2.5 pb-3 lg:pb-0 border-b border-white/10 lg:border-b-0">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               {toggles.showLogoInFooter && (
                 <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white p-0.5 sm:p-1 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
@@ -72,22 +73,15 @@ export function StoreFooter({
                 </p>
               </div>
             </div>
-            <div className="flex flex-col lg:items-start gap-2">
-              {siteInfo.founder?.trim() && (
-                <p className="hidden lg:block text-xs text-[#c5d6ce]/90 leading-relaxed">
-                  প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক: {siteInfo.founder}
-                </p>
-              )}
-              <PWAInstallButton variant="footer" />
-            </div>
+            <PWAInstallButton variant="footer" />
           </div>
 
           {/* Column 2: Quick Links */}
           <div>
-            <h3 className="font-display text-sm sm:text-base text-[var(--gold)] mb-2 sm:mb-3">
+            <h3 className="font-display text-[13px] sm:text-base text-[var(--gold)] mb-1.5 sm:mb-3">
               প্রয়োজনীয় লিংক
             </h3>
-            <ul className="space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
+            <ul className="space-y-1 sm:space-y-2 text-[11.5px] sm:text-sm leading-snug">
               <li>
                 <button
                   type="button"
@@ -151,12 +145,12 @@ export function StoreFooter({
             </ul>
           </div>
 
-          {/* Column 3: Categories */}
+          {/* Column 3: Categories (+ Policies on mobile so both columns align neatly down to the divider) */}
           <div>
-            <h3 className="font-display text-sm sm:text-base text-[var(--gold)] mb-2 sm:mb-3">
+            <h3 className="font-display text-[13px] sm:text-base text-[var(--gold)] mb-1.5 sm:mb-3">
               বইয়ের বিভাগ
             </h3>
-            <ul className="space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
+            <ul className="space-y-1 sm:space-y-2 text-[11.5px] sm:text-sm leading-snug">
               {footerCategories.map((cat) => (
                 <li key={cat}>
                   <button
@@ -168,16 +162,56 @@ export function StoreFooter({
                   </button>
                 </li>
               ))}
+              {onOpenPolicy && (
+                <>
+                  <li className="lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPolicy('return')}
+                      className="text-[#c5d6ce]/90 hover:text-[var(--gold)] cursor-pointer text-left"
+                    >
+                      রিটার্ন ও রিফান্ড
+                    </button>
+                  </li>
+                  <li className="lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPolicy('shipping')}
+                      className="text-[#c5d6ce]/90 hover:text-[var(--gold)] cursor-pointer text-left"
+                    >
+                      ডেলিভারি শর্ত
+                    </button>
+                  </li>
+                  <li className="lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPolicy('privacy')}
+                      className="text-[#c5d6ce]/90 hover:text-[var(--gold)] cursor-pointer text-left"
+                    >
+                      গোপনীয়তা নীতি
+                    </button>
+                  </li>
+                </>
+              )}
             </ul>
           </div>
 
           {/* Column 4: Contact & Policies */}
-          <div className="col-span-2 lg:col-span-1 pt-4 lg:pt-0 border-t border-white/10 lg:border-t-0 space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
-            <h3 className="font-display text-sm sm:text-base text-[var(--gold)] mb-1.5 sm:mb-3">
-              যোগাযোগ ও নীতিমালা
+          <div
+            id="contact"
+            className="col-span-2 lg:col-span-1 pt-3 lg:pt-0 border-t border-white/15 lg:border-t-0 space-y-1 sm:space-y-2 text-[11.5px] sm:text-sm leading-snug scroll-mt-20"
+          >
+            <h3 className="font-display text-[13px] sm:text-base text-[var(--gold)] mb-1 sm:mb-3">
+              <span className="lg:hidden">যোগাযোগ</span>
+              <span className="hidden lg:inline">যোগাযোগ ও নীতিমালা</span>
             </h3>
+            {siteInfo.founder?.trim() && (
+              <p className="text-[#f3efe5] font-medium">
+                প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক: {siteInfo.founder}
+              </p>
+            )}
             <p className="text-[#c5d6ce]">{siteInfo.address}</p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:flex-col lg:items-start lg:gap-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 lg:flex-col lg:items-start lg:gap-y-1.5">
               {phoneDigits && (
                 <a href={`tel:${phoneDigits}`} className="hover:text-[var(--gold)] tabular-nums">
                   ফোন: {siteInfo.phone}
@@ -205,7 +239,7 @@ export function StoreFooter({
               )}
             </div>
             {onOpenPolicy && (
-              <div className="pt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] sm:text-xs text-[#c5d6ce]/90">
+              <div className="hidden lg:flex pt-2 flex-wrap gap-x-3 gap-y-1 text-xs text-[#c5d6ce]/90">
                 <button
                   type="button"
                   onClick={() => onOpenPolicy('return')}
@@ -235,8 +269,38 @@ export function StoreFooter({
         </div>
 
         <div className="border-t border-white/10">
-          <div className="max-w-[78rem] mx-auto px-4 sm:px-6 pt-3 pb-20 md:py-4 pr-16 md:pr-6 flex flex-wrap items-center justify-between gap-3 text-[11px] sm:text-xs text-[#c5d6ce]">
-            <p>{brand.copyrightText || `© ${brand.brandName}`}</p>
+          <div className="max-w-[78rem] mx-auto px-4 sm:px-6 pt-2.5 pb-20 md:py-3.5 pr-16 md:pr-6 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-[#c5d6ce]">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <p>{brand.copyrightText || `© ${brand.brandName}`}</p>
+              {(() => {
+                const creditText =
+                  brand.devCreditText?.trim() || DEFAULT_SITE_CONTENT.brand.devCreditText;
+                const creditUrlRaw =
+                  brand.devCreditUrl?.trim() || DEFAULT_SITE_CONTENT.brand.devCreditUrl;
+                const creditUrl = /^https?:\/\//i.test(creditUrlRaw) ? creditUrlRaw : '';
+                if (!creditText) return null;
+                return (
+                  <>
+                    <span aria-hidden="true" className="hidden sm:inline opacity-40">·</span>
+                    <p className="text-[#c5d6ce]/90">
+                      Developed by{' '}
+                      {creditUrl ? (
+                        <a
+                          href={creditUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--gold)] hover:underline underline-offset-4 font-medium"
+                        >
+                          {creditText}
+                        </a>
+                      ) : (
+                        <span className="text-[var(--gold)] font-medium">{creditText}</span>
+                      )}
+                    </p>
+                  </>
+                );
+              })()}
+            </div>
             <div className="flex items-center gap-4">
               {isAdmin && (
                 <button

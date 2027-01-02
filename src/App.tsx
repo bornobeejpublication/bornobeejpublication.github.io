@@ -4,7 +4,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
   Feather,
   Heart,
   Megaphone,
@@ -1327,7 +1326,7 @@ export default function App() {
                 switchMobilePage('home');
               }
             }}
-            className="inline-flex items-center gap-2 sm:gap-3 font-display text-[1.1rem] sm:text-[1.5rem] text-[var(--deep)] dark:text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-2 sm:gap-3 font-display font-bold text-[1.35rem] sm:text-[1.75rem] leading-none text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
           >
             {toggles.showLogoInHeader && (
               <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white p-0.5 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
@@ -2211,97 +2210,6 @@ export default function App() {
               </section>
             )}
 
-            {/* Contact Section */}
-            {toggles.showContactSection && (
-              <section id="contact" aria-labelledby="contact-heading" className="pt-16 sm:pt-20">
-                <SectionHeading id="contact-heading" title={contactCopy.contactHeading} />
-
-                <div className="bg-[var(--surface)] border border-[var(--line)] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-8 items-start">
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-8 gap-y-6 text-[0.96rem]">
-                    <div className="pt-3 border-t border-[var(--line)]">
-                      <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.addressLabel}</dt>
-                      <dd className="text-[var(--ink)]">{siteInfo.address}</dd>
-                    </div>
-
-                    <div className="pt-3 border-t border-[var(--line)]">
-                      <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.emailLabel}</dt>
-                      <dd className="break-words">
-                        {siteInfo.email.includes('@') ? (
-                          <a
-                            href={`mailto:${siteInfo.email}`}
-                            className="text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors"
-                          >
-                            {siteInfo.email}
-                          </a>
-                        ) : (
-                          <span className="text-[var(--muted)]">{siteInfo.email}</span>
-                        )}
-                      </dd>
-                    </div>
-
-                    <div className="pt-3 border-t border-[var(--line)]">
-                      <dt className="text-xs text-[var(--muted)] mb-1">{contactCopy.phoneLabel}</dt>
-                      <dd className="tabular-nums">
-                        {/[0-9]/.test(siteInfo.phone) ? (
-                          <a
-                            href={`tel:${phoneDigits}`}
-                            className="text-[var(--ink)] hover:text-[var(--gold-ink)] transition-colors"
-                          >
-                            {siteInfo.phone}
-                          </a>
-                        ) : (
-                          <span className="text-[var(--ink)]">{siteInfo.phone}</span>
-                        )}
-                      </dd>
-                    </div>
-
-                    {siteInfo.founder?.trim() && (
-                      <div className="pt-3 border-t border-[var(--line)] sm:col-span-2 md:col-span-2">
-                        <dt className="text-xs text-[var(--muted)] mb-1">
-                          প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক
-                        </dt>
-                        <dd className="text-[var(--ink)] font-medium">{siteInfo.founder}</dd>
-                      </div>
-                    )}
-
-                    {siteInfo.facebookName?.trim() && (
-                      <div className="pt-3 border-t border-[var(--line)]">
-                        <dt className="text-xs text-[var(--muted)] mb-1">ফেইসবুক</dt>
-                        <dd className="text-[var(--ink)]">
-                          {siteInfo.facebookUrl?.trim() ? (
-                            <a
-                              href={siteInfo.facebookUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 hover:text-[var(--gold-ink)] transition-colors"
-                            >
-                              {siteInfo.facebookName}
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                          ) : (
-                            <span>{siteInfo.facebookName}</span>
-                          )}
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-
-                  {toggles.showBlogButton && siteInfo.blogUrl && (
-                    <div className="pt-3 border-t border-[var(--line)] lg:border-t-0">
-                      <a
-                        href={siteInfo.blogUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm border border-[var(--gold)] text-[var(--ink)] hover:bg-[var(--gold)] hover:text-[#14231e] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
-                      >
-                        {contactCopy.blogButtonLabel}
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
             {/* Publication House Heritage & Ledger Strip */}
             <PublicationHeritageStrip
               brandName={brand.brandName}
