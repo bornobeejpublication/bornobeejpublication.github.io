@@ -253,6 +253,99 @@ export async function toggleUserBookmark(
   }
 }
 
+export async function fetchUserWishlist(userId: string): Promise<string[]> {
+  if (!userId || !ID_PATTERN.test(userId)) return [];
+  const path = `users/${userId}/wishlist`;
+  try {
+    const q = query(
+      collection(db, 'users', userId, 'wishlist'),
+      where('userId', '==', userId),
+      limit(150),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function setUserWishlistItem(
+  userId: string,
+  bookId: string,
+  wishlisted: boolean,
+): Promise<void> {
+  if (!userId || !ID_PATTERN.test(userId) || !bookId || !ID_PATTERN.test(bookId)) return;
+  const path = `users/${userId}/wishlist/${bookId}`;
+  const ref = doc(db, 'users', userId, 'wishlist', bookId);
+  try {
+    if (!wishlisted) {
+      await deleteDoc(ref);
+      return;
+    }
+    await setDoc(ref, {
+      userId,
+      bookId,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, wishlisted ? OperationType.CREATE : OperationType.DELETE, path);
+  }
+}
+
+export async function syncLocalWishlistToCloud(
+  userId: string,
+  localBookIds: string[],
+  validBookIds: Set<string>,
+): Promise<string[]> {
+  if (!userId || !ID_PATTERN.test(userId)) return localBookIds;
+  const cloudIds = await fetchUserWishlist(userId);
+  const cloudSet = new Set(cloudIds);
+  const toUpload = localBookIds.filter(
+    (id) => ID_PATTERN.test(id) && validBookIds.has(id) && !cloudSet.has(id),
+  );
+  if (toUpload.length > 0) {
+    const batch = writeBatch(db);
+    for (const bookId of toUpload.slice(0, 50)) {
+      batch.set(doc(db, 'users', userId, 'wishlist', bookId), {
+        userId,
+        bookId,
+        createdAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${userId}/wishlist`);
+    }
+  }
+  return Array.from(new Set([...cloudIds, ...toUpload]));
+}
+
+export async function fetchUserOrders(userId: string): Promise<Order[]> {
+  if (!userId || !ID_PATTERN.test(userId)) return [];
+  const path = `users/${userId}/orders`;
+  try {
+    const q = query(
+      collection(db, 'users', userId, 'orders'),
+      where('userId', '==', userId),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Order, 'id'>),
+      }))
+      .sort((a, b) => {
+        const aMs = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+        const bMs = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+        return bMs - aMs;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export interface WriterInput {
   id?: string;
   name: string;
@@ -1243,6 +1336,7 @@ export async function computeOrderTrackingId(orderCode: string, phone: string): 
 }
 
 export async function submitOrder(input: {
+  userId?: string;
   customerName: string;
   phone: string;
   customerEmail?: string;
@@ -1266,6 +1360,10 @@ export async function submitOrder(input: {
   const couponCode = clamp((input.couponCode ?? '').toUpperCase(), LIMITS.orderCode);
   const discountAmount = Math.max(0, Math.min(1000000, Math.round(input.discountAmount ?? 0)));
   const note = clamp(input.note ?? '', LIMITS.requestNote);
+  const safeUserId =
+    input.userId && ID_PATTERN.test(input.userId) && auth.currentUser?.uid === input.userId
+      ? input.userId
+      : undefined;
   const items = input.items.slice(0, 25).map((item) => ({
     kind: item.kind === 'combo' ? ('combo' as const) : ('book' as const),
     id: clamp(item.id, 128),
@@ -1290,8 +1388,9 @@ export async function submitOrder(input: {
   try {
     const trackingId = await computeOrderTrackingId(orderCode, phone);
     const batch = writeBatch(db);
-    batch.set(doc(db, 'orders', id), {
+    const orderPayload = {
       orderCode,
+      ...(safeUserId ? { userId: safeUserId } : {}),
       customerName,
       phone,
       customerEmail,
@@ -1306,9 +1405,13 @@ export async function submitOrder(input: {
       items,
       subtotal,
       total,
-      status: 'new',
+      status: 'new' as const,
       createdAt: serverTimestamp(),
-    });
+    };
+    batch.set(doc(db, 'orders', id), orderPayload);
+    if (safeUserId) {
+      batch.set(doc(db, 'users', safeUserId, 'orders', id), orderPayload);
+    }
     batch.set(doc(db, 'orderTracking', trackingId), {
       orderCode,
       status: 'new',
@@ -1367,6 +1470,13 @@ export async function updateOrderStatus(order: Order, status: OrderStatus): Prom
   const path = `orders/${order.id}`;
   try {
     await updateDoc(doc(db, 'orders', order.id), { status });
+    if (order.userId && ID_PATTERN.test(order.userId)) {
+      try {
+        await updateDoc(doc(db, 'users', order.userId, 'orders', order.id), { status });
+      } catch {
+        // Customer copy mirror sync shouldn't block staff update
+      }
+    }
     try {
       const trackingId = await computeOrderTrackingId(order.orderCode, order.phone);
       const trackingRef = doc(db, 'orderTracking', trackingId);
@@ -1409,6 +1519,16 @@ export async function updateOrderCourier(
       courierName,
       courierTrackingCode,
     });
+    if (order.userId && ID_PATTERN.test(order.userId)) {
+      try {
+        await updateDoc(doc(db, 'users', order.userId, 'orders', order.id), {
+          courierName,
+          courierTrackingCode,
+        });
+      } catch {
+        // Customer copy mirror sync shouldn't block courier save
+      }
+    }
     try {
       const trackingId = await computeOrderTrackingId(order.orderCode, order.phone);
       const trackingRef = doc(db, 'orderTracking', trackingId);
@@ -1442,10 +1562,22 @@ export async function updateOrderCourier(
   }
 }
 
-export async function removeOrder(orderId: string, orderCode?: string, phone?: string): Promise<void> {
+export async function removeOrder(
+  orderId: string,
+  orderCode?: string,
+  phone?: string,
+  userId?: string,
+): Promise<void> {
   const path = `orders/${orderId}`;
   try {
     await deleteDoc(doc(db, 'orders', orderId));
+    if (userId && ID_PATTERN.test(userId)) {
+      try {
+        await deleteDoc(doc(db, 'users', userId, 'orders', orderId));
+      } catch {
+        // Ignore if mirror didn't exist
+      }
+    }
     if (orderCode && phone) {
       try {
         const trackingId = await computeOrderTrackingId(orderCode, phone);

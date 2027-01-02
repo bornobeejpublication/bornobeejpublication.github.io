@@ -431,8 +431,9 @@ service cloud.firestore {
 
     function isValidOrder(data) {
       return data.keys().hasAll(['orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'items', 'subtotal', 'total', 'status', 'createdAt'])
-        && data.keys().hasOnly(['orderCode', 'customerName', 'phone', 'customerEmail', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'couponCode', 'discountAmount', 'note', 'courierName', 'courierTrackingCode', 'items', 'subtotal', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['orderCode', 'userId', 'customerName', 'phone', 'customerEmail', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'bkashTrxId', 'couponCode', 'discountAmount', 'note', 'courierName', 'courierTrackingCode', 'items', 'subtotal', 'total', 'status', 'createdAt'])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
+        && (!('userId' in data) || isValidId(data.userId))
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
         && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120))
@@ -450,6 +451,20 @@ service cloud.firestore {
         && data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 1000000
         && data.total is int && data.total >= 0 && data.total <= 1005000
         && data.status in ['new', 'confirmed', 'shipped', 'done', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserOrder(data) {
+      return data.keys().hasAll(['userId', 'orderCode', 'customerName', 'phone', 'address', 'deliveryZone', 'deliveryCharge', 'paymentMethod', 'items', 'subtotal', 'total', 'status', 'createdAt'])
+        && isValidOrder(data)
+        && isValidId(data.userId);
+    }
+
+    function isValidWishlistItem(data) {
+      return data.keys().hasAll(['userId', 'bookId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'bookId', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.bookId)
         && data.createdAt is timestamp;
     }
 
@@ -648,10 +663,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---- Private Staff Bookmarks (Authorized Admin/Moderator owners only) ----
+    // ---- Private User Bookmarks (Verified owners only) ----
     match /users/{userId}/bookmarks/{bookId} {
-      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId) && isStaff();
-      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid && isStaff();
+      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
       allow create: if isValidId(userId)
         && isValidId(bookId)
@@ -660,12 +675,62 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().bookId == bookId
         && incoming().createdAt == request.time
-        && isStaff()
         && exists(/databases/$(database)/documents/books/$(bookId));
 
       allow update: if false;
 
-      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId) && isStaff();
+      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+    }
+
+    // ---- Private User Wishlist (Verified owners only, cross-device sync) ----
+    match /users/{userId}/wishlist/{bookId} {
+      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(bookId)
+        && isOwner(userId)
+        && isValidWishlistItem(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().bookId == bookId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/books/$(bookId));
+
+      allow update: if false;
+
+      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+    }
+
+    // ---- Private User Order History (Read-only for owner after checkout; Staff updates status/courier) ----
+    match /users/{userId}/orders/{orderId} {
+      allow get: if isVerified() && isValidId(userId) && isValidId(orderId) && (isOwner(userId) || isStaff());
+      allow list: if isVerified() && ((isOwner(userId) && resource.data.userId == request.auth.uid) || isStaff());
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidId(orderId)
+        && isOwner(userId)
+        && isValidUserOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'new'
+        && !('courierName' in incoming())
+        && !('courierTrackingCode' in incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidId(orderId)
+        && isValidUserOrder(incoming())
+        && incoming().userId == existing().userId
+        && incoming().orderCode == existing().orderCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().subtotal == existing().subtotal
+        && incoming().total == existing().total
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courierName', 'courierTrackingCode'])
+        && isStaff();
+
+      allow delete: if isVerified() && isValidId(userId) && isValidId(orderId) && isStaff();
     }
 
     // ---- Email-Keyed Admin & Moderator Allowlist ----
@@ -805,6 +870,7 @@ service cloud.firestore {
 
       allow create: if isValidId(orderId)
         && isValidOrder(incoming())
+        && (!('userId' in incoming()) || (isVerified() && incoming().userId == request.auth.uid))
         && incoming().status == 'new'
         && !('courierName' in incoming())
         && !('courierTrackingCode' in incoming())
@@ -815,6 +881,7 @@ service cloud.firestore {
         && isValidOrder(incoming())
         && incoming().orderCode == existing().orderCode
         && incoming().createdAt == existing().createdAt
+        && ((!('userId' in existing()) && !('userId' in incoming())) || ('userId' in existing() && 'userId' in incoming() && incoming().userId == existing().userId))
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courierName', 'courierTrackingCode'])
         && isStaff();
 

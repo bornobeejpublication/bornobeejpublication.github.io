@@ -16,12 +16,30 @@ import type {
   AccessRoleType,
   Book,
   Bookmark as BookmarkRecord,
+  Order,
+  OrderStatus,
   SiteContent,
   SiteInfo,
 } from '../types';
 import { formatBDT, toBengaliDigits } from '../lib/price';
 import { type InvoiceData, InvoiceModal } from './InvoiceModal';
 import { loadRecentLocalOrders, type RecentLocalOrder } from './OrderTrackingModal';
+
+const ORDER_STATUS_META: Record<OrderStatus, { label: string; cls: string }> = {
+  new: { label: 'নতুন', cls: 'bg-[#eef4fc] text-[#1c4b8f] dark:bg-[#142a42] dark:text-[#93b9f5]' },
+  confirmed: { label: 'নিশ্চিত', cls: 'bg-[#fef6e4] text-[#9a6300] dark:bg-[#3a2b10] dark:text-[#f5c76b]' },
+  shipped: { label: 'পাঠানো হয়েছে', cls: 'bg-[#eaf5f6] text-[#135c64] dark:bg-[#143034] dark:text-[#8fd3da]' },
+  done: { label: 'ডেলিভার্ড', cls: 'bg-[#edf7ee] text-[#1d6327] dark:bg-[#14301a] dark:text-[#90d89a]' },
+  cancelled: { label: 'বাতিল', cls: 'bg-[#fdf2f2] text-[#8a2323] dark:bg-[#3a1a1a] dark:text-[#f2a3a3]' },
+};
+
+function formatOrderDate(value: unknown): string {
+  if (!value) return '';
+  if (typeof value === 'string') return new Date(value).toLocaleDateString('bn-BD');
+  const ts = value as { toDate?: () => Date };
+  if (typeof ts.toDate === 'function') return ts.toDate().toLocaleDateString('bn-BD');
+  return '';
+}
 
 interface AccountModalProps {
   open: boolean;
@@ -35,6 +53,7 @@ interface AccountModalProps {
   signingIn: boolean;
   authError: string | null;
   bookmarks: BookmarkRecord[];
+  cloudOrders?: Order[];
   darkMode: boolean;
   onClose: () => void;
   onSignIn: () => void;
@@ -59,6 +78,7 @@ export function AccountModal({
   signingIn,
   authError,
   bookmarks,
+  cloudOrders = [],
   darkMode,
   onClose,
   onSignIn,
@@ -91,13 +111,16 @@ export function AccountModal({
 
   if (!open) return null;
 
+  const isStaffUser = role === 'admin' || role === 'moderator';
   const ui = content.ui;
   const initial = (user?.displayName || user?.email || 'অ')[0].toUpperCase();
   const roleLabel = isPrimaryAdmin
     ? ui.primaryAdminLabel
     : role === 'admin'
       ? ui.adminRoleLabel
-      : ui.moderatorRoleLabel;
+      : role === 'moderator'
+        ? ui.moderatorRoleLabel
+        : 'পাঠক অ্যাকাউন্ট (অর্ডার ও পছন্দ সংরক্ষিত)';
   const displayError =
     authError && authError.includes('প্রবেশাধিকার নেই')
       ? ui.unauthorizedMessage
@@ -106,6 +129,41 @@ export function AccountModal({
   const wishlistBooks = wishlistIds
     .map((id) => books.find((b) => b.id === id))
     .filter((b): b is Book => Boolean(b));
+
+  const cloudCodes = new Set(cloudOrders.map((o) => o.orderCode));
+  const mergedOrders: Array<
+    | { kind: 'cloud'; order: Order }
+    | { kind: 'local'; order: RecentLocalOrder }
+  > = [
+    ...cloudOrders.map((order) => ({ kind: 'cloud' as const, order })),
+    ...recentOrders
+      .filter((entry) => !cloudCodes.has(entry.orderCode))
+      .map((order) => ({ kind: 'local' as const, order })),
+  ];
+
+  const openCloudInvoice = (order: Order) => {
+    setInvoiceData({
+      orderCode: order.orderCode,
+      customerName: order.customerName,
+      phone: order.phone,
+      customerEmail: order.customerEmail,
+      address: order.address,
+      deliveryZone: order.deliveryZone,
+      paymentMethod: order.paymentMethod,
+      bkashTrxId: order.bkashTrxId,
+      couponCode: order.couponCode,
+      discountAmount: order.discountAmount,
+      items: order.items,
+      subtotal: order.subtotal,
+      deliveryCharge: order.deliveryCharge,
+      total: order.total,
+      note: order.note,
+      status: order.status,
+      courierName: order.courierName,
+      courierTrackingCode: order.courierTrackingCode,
+      createdAtText: formatOrderDate(order.createdAt),
+    });
+  };
 
   const openOrderInvoice = (entry: RecentLocalOrder) => {
     if (!entry.items || entry.items.length === 0) return;
@@ -163,7 +221,8 @@ export function AccountModal({
               আমার অ্যাকাউন্ট ও পছন্দ
             </h2>
             <p className="text-[var(--muted)] text-xs leading-relaxed mb-4 text-center">
-              {ui.loginModalSubtitle}
+              Google দিয়ে লগইন করলে ব্রাউজারের ক্যাশ, কুকি বা হিস্ট্রি মুছে গেলেও আপনার পছন্দের তালিকা,
+              সংরক্ষিত বই ও অর্ডার হিস্ট্রি নিরাপদে সংরক্ষিত থাকবে এবং যেকোনো সময় অর্ডার ট্র্যাক করতে পারবেন।
             </p>
 
             {displayError && (
@@ -208,17 +267,19 @@ export function AccountModal({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenAdmin();
-              }}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[var(--gold)] text-[#14231e] font-medium rounded-[2px] hover:brightness-95 transition cursor-pointer"
-            >
-              <Settings2 className="w-4 h-4" />
-              {role === 'admin' ? ui.adminPanelButton : ui.moderatorPanelButton}
-            </button>
+            {isStaffUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAdmin();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[var(--gold)] text-[#14231e] font-medium rounded-[2px] hover:brightness-95 transition cursor-pointer"
+              >
+                <Settings2 className="w-4 h-4" />
+                {role === 'admin' ? ui.adminPanelButton : ui.moderatorPanelButton}
+              </button>
+            )}
           </div>
         )}
 
@@ -281,66 +342,92 @@ export function AccountModal({
           <div className="flex items-center gap-2 mb-2.5">
             <PackageSearch className="w-4 h-4 text-[var(--gold-ink)]" />
             <h3 className="font-display text-lg">
-              আমার অর্ডার হিস্ট্রি ({toBengaliDigits(recentOrders.length)})
+              আমার অর্ডার হিস্ট্রি ({toBengaliDigits(mergedOrders.length)})
             </h3>
           </div>
-          {recentOrders.length === 0 ? (
+          {mergedOrders.length === 0 ? (
             <p className="text-xs text-[var(--muted)]">
-              এই ডিভাইস থেকে করা সাম্প্রতিক অর্ডার এবং ইনভয়েস এখানে জমা থাকবে।
+              {user
+                ? 'আপনার অ্যাকাউন্ট থেকে এখনো কোনো অর্ডার করা হয়নি। অর্ডার করলে তা এখানে স্থায়ীভাবে সংরক্ষিত থাকবে।'
+                : 'অর্ডার হিস্ট্রি স্থায়ীভাবে সংরক্ষণ ও ট্র্যাক করতে উপরে Google দিয়ে লগইন করুন।'}
             </p>
           ) : (
             <ul className="space-y-2">
-              {recentOrders.map((entry) => (
-                <li
-                  key={entry.orderCode}
-                  className="p-3 bg-[var(--bg)] border border-[var(--line)] space-y-2 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
-                      {entry.orderCode}
-                    </span>
-                    <span className="text-[var(--muted)] tabular-nums">
-                      {new Date(entry.createdAt).toLocaleDateString('bn-BD')}
-                    </span>
-                  </div>
-                  {entry.items && entry.items.length > 0 && (
-                    <p className="text-[var(--muted)] truncate">
-                      {entry.items.map((it) => `${it.title} ×${toBengaliDigits(it.qty)}`).join(', ')}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    {typeof entry.total === 'number' && entry.total > 0 ? (
-                      <span className="font-semibold tabular-nums">{formatBDT(entry.total)}</span>
-                    ) : (
-                      <span />
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      {onOpenTracking && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenTracking(entry.orderCode);
-                          }}
-                          className="px-2.5 py-1 border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer"
-                        >
-                          ট্র্যাক করুন
-                        </button>
-                      )}
-                      {entry.items && entry.items.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => openOrderInvoice(entry)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--deep)] text-white border border-[var(--gold)] rounded-[2px] cursor-pointer"
-                        >
-                          <FileText className="w-3 h-3 text-[var(--gold)]" />
-                          ইনভয়েস
-                        </button>
-                      )}
+              {mergedOrders.map((item) => {
+                const isCloud = item.kind === 'cloud';
+                const code = item.order.orderCode;
+                const dateText = isCloud
+                  ? formatOrderDate(item.order.createdAt)
+                  : new Date(item.order.createdAt).toLocaleDateString('bn-BD');
+                const itemsList = item.order.items || [];
+                const totalAmount = item.order.total;
+                const statusMeta = isCloud ? ORDER_STATUS_META[item.order.status] : null;
+                const courierText = isCloud && item.order.courierName
+                  ? `${item.order.courierName}${item.order.courierTrackingCode ? ` · ${item.order.courierTrackingCode}` : ''}`
+                  : '';
+
+                return (
+                  <li
+                    key={code}
+                    className="p-3 bg-[var(--bg)] border border-[var(--line)] space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold tabular-nums text-[var(--deep)] dark:text-[var(--gold)]">
+                        {code}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {statusMeta && (
+                          <span className={`px-1.5 py-0.5 rounded-[2px] text-[10px] font-medium ${statusMeta.cls}`}>
+                            {statusMeta.label}
+                          </span>
+                        )}
+                        <span className="text-[var(--muted)] tabular-nums">{dateText}</span>
+                      </div>
                     </div>
-                  </div>
-                </li>
-              ))}
+                    {itemsList.length > 0 && (
+                      <p className="text-[var(--muted)] truncate">
+                        {itemsList.map((it) => `${it.title} ×${toBengaliDigits(it.qty)}`).join(', ')}
+                      </p>
+                    )}
+                    {courierText && (
+                      <p className="text-[11px] text-[var(--ink)]/80">কুরিয়ার: {courierText}</p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {typeof totalAmount === 'number' && totalAmount > 0 ? (
+                        <span className="font-semibold tabular-nums">{formatBDT(totalAmount)}</span>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        {onOpenTracking && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenTracking(code);
+                            }}
+                            className="px-2.5 py-1 border border-[var(--line)] hover:border-[var(--gold)] rounded-[2px] cursor-pointer"
+                          >
+                            ট্র্যাক করুন
+                          </button>
+                        )}
+                        {itemsList.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isCloud ? openCloudInvoice(item.order) : openOrderInvoice(item.order)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--deep)] text-white border border-[var(--gold)] rounded-[2px] cursor-pointer"
+                          >
+                            <FileText className="w-3 h-3 text-[var(--gold)]" />
+                            ইনভয়েস
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

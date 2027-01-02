@@ -544,6 +544,7 @@
       "type": "object",
       "properties": {
         "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
         "customerEmail": { "type": "string", "maxLength": 120 },
@@ -672,6 +673,45 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["bookId", "bookTitle", "askerName", "question", "published", "createdAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "A signed-in reader's wishlist book reference synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bookId", "createdAt"]
+    },
+    "UserOrder": {
+      "title": "UserOrder",
+      "description": "Private customer-owned copy of an order for cross-device order history and invoice tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "deliveryZone": { "type": "string", "enum": ["dhaka", "outside", "pickup"] },
+        "deliveryCharge": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad", "card"] },
+        "bkashTrxId": { "type": "string", "maxLength": 40 },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "discountAmount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "note": { "type": "string", "maxLength": 500 },
+        "courierName": { "type": "string", "maxLength": 60 },
+        "courierTrackingCode": { "type": "string", "maxLength": 60 },
+        "items": { "type": "array", "maxItems": 25 },
+        "subtotal": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "total": { "type": "integer", "minimum": 0, "maximum": 1005000 },
+        "status": { "type": "string", "enum": ["new", "confirmed", "shipped", "done", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orderCode", "customerName", "phone", "address", "deliveryZone", "deliveryCharge", "paymentMethod", "items", "subtotal", "total", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -689,7 +729,15 @@
     },
     "/users/{userId}/bookmarks/{bookId}": {
       "schema": { "$ref": "#/entities/Bookmark" },
-      "description": "Private reading list bookmarks scoped exclusively to authorized staff owning the document."
+      "description": "Private reading list bookmarks scoped exclusively to the verified user owning the document."
+    },
+    "/users/{userId}/wishlist/{bookId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Private wishlist book references synced to Firestore for verified account owners."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/UserOrder" },
+      "description": "Private read-only customer order history synced with /orders; customers can create on checkout and read only their own orders, staff updates status/courier."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

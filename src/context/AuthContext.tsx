@@ -4,8 +4,8 @@ import { doc, getDoc } from 'firebase/firestore';
 import { AccessRoleType, ADMIN_EMAIL } from '../types';
 import { auth, db, googleProvider } from '../lib/firebase';
 
-const UNAUTHORIZED_MSG =
-  'এই অ্যাকাউন্টের লগইন করার অনুমতি নেই। শুধুমাত্র অ্যাডমিন কর্তৃক অনুমোদিত অ্যাডমিন ও মডারেটররাই লগইন করতে পারবেন।';
+const UNVERIFIED_EMAIL_MSG =
+  'লগইন করতে একটি যাচাইকৃত (verified) Google অ্যাকাউন্ট ব্যবহার করুন।';
 
 interface AuthContextValue {
   user: User | null;
@@ -15,6 +15,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   isModerator: boolean;
   isStaff: boolean;
+  isCustomer: boolean;
   authError: string | null;
   signingIn: boolean;
   signInWithGoogle: () => Promise<void>;
@@ -55,7 +56,7 @@ async function resolveAuthorizedRole(candidate: User): Promise<{
       return { role: 'admin', isPrimaryAdmin: false };
     }
   } catch {
-    // Not authorized
+    // Regular customer account
   }
 
   return { role: null, isPrimaryAdmin: false };
@@ -79,12 +80,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const resolved = await resolveAuthorizedRole(nextUser);
-      if (!resolved.role) {
+      if (!nextUser.emailVerified) {
         setUser(null);
         setRole(null);
         setIsPrimaryAdmin(false);
-        setAuthError(UNAUTHORIZED_MSG);
+        setAuthError(UNVERIFIED_EMAIL_MSG);
         setAuthReady(true);
         try {
           await signOut(auth);
@@ -94,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const resolved = await resolveAuthorizedRole(nextUser);
       setUser(nextUser);
       setRole(resolved.role);
       setIsPrimaryAdmin(resolved.isPrimaryAdmin);
@@ -109,18 +110,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSigningIn(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
-      const resolved = await resolveAuthorizedRole(cred.user);
-      if (!resolved.role) {
+      if (!cred.user.emailVerified) {
         await signOut(auth);
         setUser(null);
         setRole(null);
         setIsPrimaryAdmin(false);
-        setAuthError(UNAUTHORIZED_MSG);
-      } else {
-        setUser(cred.user);
-        setRole(resolved.role);
-        setIsPrimaryAdmin(resolved.isPrimaryAdmin);
+        setAuthError(UNVERIFIED_EMAIL_MSG);
+        return;
       }
+      const resolved = await resolveAuthorizedRole(cred.user);
+      setUser(cred.user);
+      setRole(resolved.role);
+      setIsPrimaryAdmin(resolved.isPrimaryAdmin);
     } catch (error) {
       const code = (error as { code?: string })?.code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
@@ -146,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAdmin = role === 'admin';
   const isModerator = role === 'moderator';
   const isStaff = isAdmin || isModerator;
+  const isCustomer = Boolean(user) && !isStaff;
 
   return (
     <AuthContext.Provider
@@ -157,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin,
         isModerator,
         isStaff,
+        isCustomer,
         authError,
         signingIn,
         signInWithGoogle,

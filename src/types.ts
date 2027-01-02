@@ -228,6 +228,7 @@ export interface OrderItem {
 export interface Order {
   id: string;
   orderCode: string;
+  userId?: string;
   customerName: string;
   phone: string;
   customerEmail?: string;

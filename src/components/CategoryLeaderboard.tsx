@@ -116,7 +116,7 @@ function LeaderboardColumn({
       </div>
 
       {/* Ranked Cards */}
-      <div className="space-y-2.5 flex-1">
+      <div className="space-y-3 mt-1 flex-1">
         {mode === 'books'
           ? rankedBooks.map((book, idx) => {
               const wName = writerById.get(book.writerId)?.name ?? 'অজ্ঞাত লেখক';
@@ -128,36 +128,36 @@ function LeaderboardColumn({
                   key={book.id}
                   type="button"
                   onClick={() => onOpenBook(book)}
-                  className="w-full text-left bg-[var(--surface)] border border-black/5 dark:border-white/10 hover:border-[var(--gold)] rounded-md p-2.5 flex items-center gap-2.5 transition-colors cursor-pointer shadow-xs"
+                  className="w-full text-left bg-[var(--surface)] border border-black/5 dark:border-white/10 hover:border-[var(--gold)] rounded-md p-3 flex items-center gap-3 transition-colors cursor-pointer shadow-xs"
                 >
-                  <span className="w-5 text-xs font-bold tabular-nums text-[var(--ink)] shrink-0 text-center">
+                  <span className="w-5 text-xs sm:text-[13px] font-bold tabular-nums text-[var(--ink)] shrink-0 text-center">
                     {toBengaliDigits(idx + 1)}.
                   </span>
-                  <div className="relative w-10 shrink-0">
+                  <div className="relative w-[4.5rem] sm:w-[4.75rem] shrink-0">
                     {idx === 0 && (
                       <Crown
                         aria-hidden="true"
-                        className="w-3.5 h-3.5 fill-[#f59e0b] text-[#d97706] absolute -top-2.5 left-1/2 -translate-x-1/2 z-10"
+                        className="w-4 h-4 fill-[#f59e0b] text-[#d97706] absolute -top-3 left-1/2 -translate-x-1/2 z-10"
                       />
                     )}
                     <BookCover
                       title={book.title}
                       color={book.color}
                       coverUrl={book.coverUrl}
-                      size="xs"
+                      size="sm"
                     />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-[var(--ink)] line-clamp-1">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm sm:text-[14px] font-semibold text-[var(--ink)] leading-snug line-clamp-2">
                       {book.title}
                     </p>
-                    <p className="text-[11px] text-[var(--muted)] truncate">{wName}</p>
+                    <p className="text-xs text-[var(--muted)] line-clamp-1">{wName}</p>
                     {avg !== null && (
-                      <div className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] text-[var(--muted)] tabular-nums">
+                      <div className="pt-0.5 inline-flex items-center gap-0.5 text-[11px] text-[var(--muted)] tabular-nums">
                         {[1, 2, 3, 4, 5].map((n) => (
                           <Star
                             key={n}
-                            className={`w-2.5 h-2.5 ${
+                            className={`w-3 h-3 ${
                               n <= Math.round(avg)
                                 ? 'fill-[#f59e0b] text-[#f59e0b]'
                                 : 'text-[var(--line)]'
@@ -176,19 +176,19 @@ function LeaderboardColumn({
                 key={writer.id}
                 type="button"
                 onClick={() => onOpenWriter(writer.id)}
-                className="w-full text-left bg-[var(--surface)] border border-black/5 dark:border-white/10 hover:border-[var(--gold)] rounded-md p-2.5 flex items-center gap-2.5 transition-colors cursor-pointer shadow-xs"
+                className="w-full text-left bg-[var(--surface)] border border-black/5 dark:border-white/10 hover:border-[var(--gold)] rounded-md p-3 flex items-center gap-3 transition-colors cursor-pointer shadow-xs"
               >
-                <span className="w-5 text-xs font-bold tabular-nums text-[var(--ink)] shrink-0 text-center">
+                <span className="w-5 text-xs sm:text-[13px] font-bold tabular-nums text-[var(--ink)] shrink-0 text-center">
                   {toBengaliDigits(idx + 1)}.
                 </span>
-                <div className="relative w-10 h-10 shrink-0">
+                <div className="relative w-12 h-12 shrink-0">
                   {idx === 0 && (
                     <Crown
                       aria-hidden="true"
-                      className="w-3.5 h-3.5 fill-[#f59e0b] text-[#d97706] absolute -top-2.5 left-1/2 -translate-x-1/2 z-10"
+                      className="w-4 h-4 fill-[#f59e0b] text-[#d97706] absolute -top-3 left-1/2 -translate-x-1/2 z-10"
                     />
                   )}
-                  <div className="w-10 h-10 rounded-full overflow-hidden bg-[var(--deep)] text-[var(--gold)] grid place-items-center border border-[var(--line)]">
+                  <div className="w-12 h-12 rounded-full overflow-hidden bg-[var(--deep)] text-[var(--gold)] grid place-items-center border border-[var(--line)]">
                     {writer.photoUrl?.trim() ? (
                       <img
                         src={writer.photoUrl}
@@ -197,15 +197,15 @@ function LeaderboardColumn({
                         className="w-full h-full object-cover object-top"
                       />
                     ) : (
-                      <span className="font-display text-base">{writer.name.trim()[0] || 'ল'}</span>
+                      <span className="font-display text-lg">{writer.name.trim()[0] || 'ল'}</span>
                     )}
                   </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-[var(--ink)] truncate">
+                  <p className="text-sm font-semibold text-[var(--ink)] truncate">
                     {writer.name}
                   </p>
-                  <p className="text-[11px] text-[var(--muted)]">
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
                     {toBengaliDigits(count)}টি বই প্রকাশিত
                   </p>
                 </div>

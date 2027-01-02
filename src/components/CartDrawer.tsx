@@ -65,6 +65,9 @@ interface CartDrawerProps {
   onUpdateQty: (kind: 'book' | 'combo', id: string, delta: number) => void;
   onRemoveItem: (kind: 'book' | 'combo', id: string) => void;
   onClearCart: () => void;
+  userId?: string;
+  userEmail?: string;
+  onOrderPlaced?: () => void;
   onOpenTracking?: (orderCode: string) => void;
   onOpenPolicy?: (tab: PolicyTab) => void;
 }
@@ -107,12 +110,15 @@ export function CartDrawer({
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  userId,
+  userEmail,
+  onOrderPlaced,
   onOpenTracking,
   onOpenPolicy,
 }: CartDrawerProps) {
   const [customerName, setCustomerName] = useState(() => loadSavedCustomerInfo().name);
   const [customerPhone, setCustomerPhone] = useState(() => loadSavedCustomerInfo().phone);
-  const [customerEmail, setCustomerEmail] = useState(() => loadSavedCustomerInfo().email);
+  const [customerEmail, setCustomerEmail] = useState(() => loadSavedCustomerInfo().email || userEmail || '');
   const [customerAddress, setCustomerAddress] = useState(() => loadSavedCustomerInfo().address);
   const [orderNote, setOrderNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
@@ -346,9 +352,10 @@ export function CartDrawer({
       const cleanNote = orderNote.trim();
 
       const res = await submitOrder({
+        userId,
         customerName: cleanName,
         phone: cleanPhone,
-        customerEmail: cleanEmail,
+        customerEmail: cleanEmail || userEmail || '',
         address: cleanAddress,
         deliveryZone: zone,
         deliveryCharge: deliveryFee,
@@ -361,6 +368,7 @@ export function CartDrawer({
         subtotal,
         total: grandTotal,
       });
+      if (userId) onOrderPlaced?.();
 
       const createdAtIso = new Date().toISOString();
       try {

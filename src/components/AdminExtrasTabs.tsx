@@ -231,7 +231,7 @@ export function AdminExtrasTabs({
     setBusy(true);
     onNotice(null);
     try {
-      await removeOrder(order.id, order.orderCode, order.phone);
+      await removeOrder(order.id, order.orderCode, order.phone, order.userId);
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'অর্ডারটি মুছে ফেলা হয়েছে।' });
     } catch (err) {

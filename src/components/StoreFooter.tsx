@@ -42,16 +42,19 @@ export function StoreFooter({
       : `880${phoneDigits}`;
 
   const [contactOpen, setContactOpen] = useState(false);
+  const footerCategories = categories
+    .filter((cat) => cat !== siteContent.books.allCategoryLabel)
+    .slice(0, 5);
 
   return (
     <>
       <footer className="mt-8 w-full overflow-hidden bg-[var(--deep)] text-[#d5e2db] border-t-2 border-t-[var(--gold)]/60">
-        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
+        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-7 sm:py-10 lg:py-12 grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-6 lg:gap-8 text-xs sm:text-sm">
           {/* Column 1: Brand */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
+          <div className="col-span-2 lg:col-span-1 flex flex-wrap lg:flex-col items-center lg:items-start justify-between gap-3 pb-4 lg:pb-0 border-b border-white/10 lg:border-b-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               {toggles.showLogoInFooter && (
-                <span className="w-11 h-11 rounded-full bg-white p-1 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
+                <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white p-0.5 sm:p-1 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
                   <img
                     src={brand.logoUrl}
                     alt=""
@@ -60,27 +63,31 @@ export function StoreFooter({
                   />
                 </span>
               )}
-              <div>
-                <div className="font-display text-xl text-[var(--gold)] leading-tight">
+              <div className="min-w-0">
+                <div className="font-display text-lg sm:text-xl text-[var(--gold)] leading-tight truncate">
                   {brand.brandName}
                 </div>
-                <p className="text-xs text-[#c5d6ce] mt-0.5">{brand.tagline}</p>
+                <p className="text-[11px] sm:text-xs text-[#c5d6ce] mt-0.5 truncate">
+                  {brand.tagline}
+                </p>
               </div>
             </div>
-            {siteInfo.founder?.trim() && (
-              <p className="text-xs text-[#c5d6ce]/90 leading-relaxed">
-                প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক: {siteInfo.founder}
-              </p>
-            )}
-            <div className="pt-1">
+            <div className="flex flex-col lg:items-start gap-2">
+              {siteInfo.founder?.trim() && (
+                <p className="hidden lg:block text-xs text-[#c5d6ce]/90 leading-relaxed">
+                  প্রতিষ্ঠাতা-পরিচালক &amp; প্রকাশক: {siteInfo.founder}
+                </p>
+              )}
               <PWAInstallButton variant="footer" />
             </div>
           </div>
 
           {/* Column 2: Quick Links */}
           <div>
-            <h3 className="font-display text-base text-[var(--gold)] mb-3">প্রয়োজনীয় লিংক</h3>
-            <ul className="space-y-2 text-xs sm:text-sm">
+            <h3 className="font-display text-sm sm:text-base text-[var(--gold)] mb-2 sm:mb-3">
+              প্রয়োজনীয় লিংক
+            </h3>
+            <ul className="space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
               <li>
                 <button
                   type="button"
@@ -115,7 +122,7 @@ export function StoreFooter({
                     onClick={onOpenOrderTrack}
                     className="hover:text-[var(--gold)] cursor-pointer"
                   >
-                    অর্ডার ট্র্যাক করুন
+                    অর্ডার ট্র্যাক
                   </button>
                 </li>
               )}
@@ -136,7 +143,7 @@ export function StoreFooter({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 hover:text-[var(--gold)]"
                   >
-                    প্রকাশনীর ব্লগ
+                    ব্লগ
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </li>
@@ -146,14 +153,16 @@ export function StoreFooter({
 
           {/* Column 3: Categories */}
           <div>
-            <h3 className="font-display text-base text-[var(--gold)] mb-3">বইয়ের বিভাগ</h3>
-            <ul className="space-y-2 text-xs sm:text-sm">
-              {categories.slice(0, 6).map((cat) => (
+            <h3 className="font-display text-sm sm:text-base text-[var(--gold)] mb-2 sm:mb-3">
+              বইয়ের বিভাগ
+            </h3>
+            <ul className="space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
+              {footerCategories.map((cat) => (
                 <li key={cat}>
                   <button
                     type="button"
                     onClick={() => onSelectCategory(cat)}
-                    className="hover:text-[var(--gold)] cursor-pointer"
+                    className="hover:text-[var(--gold)] cursor-pointer text-left"
                   >
                     {cat}
                   </button>
@@ -163,26 +172,24 @@ export function StoreFooter({
           </div>
 
           {/* Column 4: Contact & Policies */}
-          <div className="space-y-2 text-xs sm:text-sm">
-            <h3 className="font-display text-base text-[var(--gold)] mb-3">যোগাযোগ ও নীতিমালা</h3>
+          <div className="col-span-2 lg:col-span-1 pt-4 lg:pt-0 border-t border-white/10 lg:border-t-0 space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
+            <h3 className="font-display text-sm sm:text-base text-[var(--gold)] mb-1.5 sm:mb-3">
+              যোগাযোগ ও নীতিমালা
+            </h3>
             <p className="text-[#c5d6ce]">{siteInfo.address}</p>
-            {phoneDigits && (
-              <p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:flex-col lg:items-start lg:gap-y-1.5">
+              {phoneDigits && (
                 <a href={`tel:${phoneDigits}`} className="hover:text-[var(--gold)] tabular-nums">
                   ফোন: {siteInfo.phone}
                 </a>
-              </p>
-            )}
-            {siteInfo.email.includes('@') && (
-              <p className="break-all">
-                <a href={`mailto:${siteInfo.email}`} className="hover:text-[var(--gold)]">
+              )}
+              {siteInfo.email.includes('@') && (
+                <a href={`mailto:${siteInfo.email}`} className="hover:text-[var(--gold)] break-all">
                   {siteInfo.email}
                 </a>
-              </p>
-            )}
-            {siteInfo.facebookName?.trim() && (
-              <p>
-                {siteInfo.facebookUrl?.trim() ? (
+              )}
+              {siteInfo.facebookName?.trim() && (
+                siteInfo.facebookUrl?.trim() ? (
                   <a
                     href={siteInfo.facebookUrl}
                     target="_blank"
@@ -194,28 +201,27 @@ export function StoreFooter({
                   </a>
                 ) : (
                   <span>ফেইসবুক: {siteInfo.facebookName}</span>
-                )}
-              </p>
-            )}
-            <p className="text-[11px] text-[#c5d6ce]/80 pt-1">
-              ঢাকার ভেতরে ডেলিভারি ৳৬০ · ঢাকার বাইরে ৳১২০
-            </p>
+                )
+              )}
+            </div>
             {onOpenPolicy && (
-              <div className="pt-2 border-t border-white/10 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+              <div className="pt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] sm:text-xs text-[#c5d6ce]/90">
                 <button
                   type="button"
                   onClick={() => onOpenPolicy('return')}
                   className="hover:text-[var(--gold)] underline underline-offset-4 cursor-pointer"
                 >
-                  রিটার্ন ও রিফান্ড নীতিমালা
+                  রিটার্ন ও রিফান্ড
                 </button>
+                <span aria-hidden="true" className="opacity-40">·</span>
                 <button
                   type="button"
                   onClick={() => onOpenPolicy('shipping')}
                   className="hover:text-[var(--gold)] underline underline-offset-4 cursor-pointer"
                 >
-                  ডেলিভারি ও পেমেন্ট শর্ত
+                  ডেলিভারি শর্ত
                 </button>
+                <span aria-hidden="true" className="opacity-40">·</span>
                 <button
                   type="button"
                   onClick={() => onOpenPolicy('privacy')}
@@ -229,11 +235,9 @@ export function StoreFooter({
         </div>
 
         <div className="border-t border-white/10">
-          <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-[#c5d6ce]">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p>{brand.copyrightText || `© ${brand.brandName}`}</p>
-            </div>
-            <div className="flex items-center gap-5">
+          <div className="max-w-[78rem] mx-auto px-4 sm:px-6 pt-3 pb-20 md:py-4 pr-16 md:pr-6 flex flex-wrap items-center justify-between gap-3 text-[11px] sm:text-xs text-[#c5d6ce]">
+            <p>{brand.copyrightText || `© ${brand.brandName}`}</p>
+            <div className="flex items-center gap-4">
               {isAdmin && (
                 <button
                   type="button"
@@ -256,8 +260,8 @@ export function StoreFooter({
         </div>
       </footer>
 
-      {/* Floating Quick Contact Widget */}
-      <div className="fixed bottom-20 left-4 md:bottom-5 md:left-5 z-40">
+      {/* Floating Quick Contact Widget (bottom-right to avoid overlapping left-aligned text) */}
+      <div className="fixed bottom-[4.5rem] right-3.5 md:bottom-5 md:right-5 z-40 flex flex-col items-end">
         {contactOpen && (
           <div className="mb-2.5 w-60 bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] border-t-2 border-t-[var(--gold)] shadow-2xl p-3.5 space-y-2 modal-panel">
             <p className="font-display text-sm text-[var(--ink)]">সরাসরি যোগাযোগ</p>
@@ -286,7 +290,7 @@ export function StoreFooter({
           type="button"
           onClick={() => setContactOpen((prev) => !prev)}
           aria-label={contactOpen ? 'যোগাযোগ মেনু বন্ধ করুন' : 'সরাসরি যোগাযোগ করুন'}
-          className="w-12 h-12 rounded-full bg-[var(--deep)] text-[var(--gold)] border-2 border-[var(--gold)] shadow-xl hover:scale-105 transition-transform grid place-items-center cursor-pointer"
+          className="w-11 h-11 md:w-12 md:h-12 rounded-full bg-[var(--deep)] text-[var(--gold)] border-2 border-[var(--gold)] shadow-xl hover:scale-105 transition-transform grid place-items-center cursor-pointer"
         >
           {contactOpen ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
         </button>

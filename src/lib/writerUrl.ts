@@ -258,3 +258,58 @@ export function getWriterShareUrl(writerId: string): string {
 export function getBookShareUrl(bookId: string): string {
   return `${getBaseOrigin()}${getBookPath(bookId)}`;
 }
+
+export type AppSectionPage = 'home' | 'categories' | 'library';
+export type LibraryTabKey = 'wishlist' | 'orders' | 'saved' | 'recent';
+
+/** Reads the active storefront section page from pathname or legacy hash so refreshes stay on the same page. */
+export function getMobilePageFromLocation(): AppSectionPage {
+  if (typeof window === 'undefined') return 'home';
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/categories' || window.location.hash.startsWith('#categories')) return 'categories';
+  if (path === '/library' || window.location.hash.startsWith('#library')) return 'library';
+  return 'home';
+}
+
+/** Builds the clean URL path for a top-level storefront section page. */
+export function getMobilePagePath(
+  page: AppSectionPage,
+  params?: { cat?: string; tab?: LibraryTabKey },
+): string {
+  if (page === 'categories') {
+    const qs = params?.cat ? `?cat=${encodeURIComponent(params.cat)}` : '';
+    return `/categories${qs}`;
+  }
+  if (page === 'library') {
+    const qs = params?.tab && params.tab !== 'wishlist' ? `?tab=${encodeURIComponent(params.tab)}` : '';
+    return `/library${qs}`;
+  }
+  return '/';
+}
+
+/** Reads the selected category query param on /categories refresh. */
+export function getCategoryFromLocation(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('cat') || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Reads the selected tab query param on /library refresh. */
+export function getLibraryTabFromLocation(): LibraryTabKey {
+  if (typeof window === 'undefined') return 'wishlist';
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const val = sp.get('tab');
+    if (val === 'orders' || val === 'saved' || val === 'recent' || val === 'wishlist') {
+      return val;
+    }
+  } catch {
+    // Ignore malformed query
+  }
+  return 'wishlist';
+}
+

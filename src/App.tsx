@@ -14,10 +14,8 @@ import {
   Phone,
   Search,
   Settings2,
-  ShieldCheck,
   ShoppingBag,
   Sun,
-  Truck,
   User,
   X,
 } from 'lucide-react';
@@ -33,7 +31,8 @@ import { CategoryVisualStrip } from './components/CategoryVisualStrip';
 import { HeroSlider } from './components/HeroSlider';
 import { LookInsideModal } from './components/LookInsideModal';
 import { ManuscriptModal } from './components/ManuscriptModal';
-import { MobileBottomNav } from './components/MobileBottomNav';
+import { MobileBottomNav, type MobilePage } from './components/MobileBottomNav';
+import { CategoriesPageView, ELibraryPageView } from './components/MobileSectionViews';
 import { NewsEventsSection } from './components/NewsEventsSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
@@ -60,6 +59,9 @@ import {
   fetchSiteInfo,
   fetchStorefrontConfig,
   fetchUserBookmarks,
+  fetchUserOrders,
+  setUserWishlistItem,
+  syncLocalWishlistToCloud,
   toggleUserBookmark,
 } from './lib/catalogService';
 import { DEFAULT_SITE_CONTENT, mergeSiteContent } from './lib/defaultSiteContent';
@@ -68,10 +70,15 @@ import { SITE_ORIGIN, updateDocumentSeo } from './lib/seo';
 import {
   getBookIdFromLocation,
   getBookPath,
+  getCategoryFromLocation,
+  getLibraryTabFromLocation,
+  getMobilePageFromLocation,
+  getMobilePagePath,
   getWriterIdFromLocation,
   getWriterPath,
   isBookRouteActive,
   isWriterRouteActive,
+  type LibraryTabKey,
 } from './lib/writerUrl';
 import {
   DEFAULT_STOREFRONT_CONFIG,
@@ -88,6 +95,7 @@ import type {
   Combo,
   HeroBanner,
   NewsEvent,
+  Order,
   Review,
   SiteContent,
   SiteInfo,
@@ -259,7 +267,7 @@ export default function App() {
   const [allCatOpen, setAllCatOpen] = useState(false);
   const catDropdownRef = useRef<HTMLDivElement>(null);
 
-  const [activeCategory, setActiveCategory] = useState('');
+  const [activeCategory, setActiveCategory] = useState(() => getCategoryFromLocation());
   const [sortOrder, setSortOrder] = useState<SortOrder>('default');
   const [bindingFilter, setBindingFilter] = useState<'all' | 'hardcover' | 'paperback'>('all');
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -286,6 +294,9 @@ export default function App() {
   const [selectedWriterId, setSelectedWriterId] = useState<string | null>(() =>
     getWriterIdFromLocation(),
   );
+  const [mobilePage, setMobilePage] = useState<MobilePage>(() => getMobilePageFromLocation());
+  const [libraryTab, setLibraryTab] = useState<LibraryTabKey>(() => getLibraryTabFromLocation());
+  const [userOrders, setUserOrders] = useState<Order[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('books');
@@ -550,6 +561,14 @@ export default function App() {
       const bookId = getBookIdFromLocation();
       setPendingBookRouteId(bookId);
       if (!bookId) setSelectedBook(null);
+      setMobilePage(getMobilePageFromLocation());
+      const nextCat = getCategoryFromLocation();
+      if (getMobilePageFromLocation() === 'categories') {
+        setActiveCategory(nextCat);
+      }
+      if (getMobilePageFromLocation() === 'library') {
+        setLibraryTab(getLibraryTabFromLocation());
+      }
     };
     window.addEventListener('popstate', syncFromLocation);
     window.addEventListener('hashchange', syncFromLocation);
@@ -570,9 +589,21 @@ export default function App() {
   }, [pendingBookRouteId, books, loadingCatalog, isStaff]);
 
   const uid = user?.uid;
+  const refreshUserOrders = useCallback(async (targetUid: string) => {
+    try {
+      const list = await fetchUserOrders(targetUid);
+      setUserOrders(list);
+    } catch {
+      setUserOrders([]);
+    }
+  }, []);
+
+  const syncedWishlistUidRef = useRef<string | null>(null);
   useEffect(() => {
     if (!authReady || !uid) {
+      syncedWishlistUidRef.current = null;
       setBookmarks([]);
+      setUserOrders([]);
       return;
     }
     let active = true;
@@ -583,10 +614,35 @@ export default function App() {
       .catch(() => {
         if (active) setBookmarks([]);
       });
+    fetchUserOrders(uid)
+      .then((list) => {
+        if (active) setUserOrders(list);
+      })
+      .catch(() => {
+        if (active) setUserOrders([]);
+      });
     return () => {
       active = false;
     };
   }, [authReady, uid]);
+
+  useEffect(() => {
+    if (!authReady || !uid || loadingCatalog) return;
+    if (syncedWishlistUidRef.current === uid) return;
+    syncedWishlistUidRef.current = uid;
+    const validIds = new Set(books.filter((b) => !b.isPreview).map((b) => b.id));
+    let active = true;
+    syncLocalWishlistToCloud(uid, wishlistIds, validIds)
+      .then((merged) => {
+        if (active) setWishlistIds(merged);
+      })
+      .catch(() => {
+        // Leave local wishlist intact if sync fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, uid, loadingCatalog, books, wishlistIds]);
 
   const publicWriters = useMemo(() => writers.filter((w) => w.isPublic), [writers]);
   const publicBooks = useMemo(() => books.filter((b) => b.isPublic), [books]);
@@ -758,12 +814,17 @@ export default function App() {
   };
 
   const toggleWishlist = (bookId: string) => {
-    setWishlistIds((prev) => {
-      const exists = prev.includes(bookId);
-      const next = exists ? prev.filter((id) => id !== bookId) : [bookId, ...prev];
-      showToast(exists ? 'পছন্দের তালিকা থেকে সরানো হয়েছে' : 'পছন্দের তালিকায় যোগ হয়েছে');
-      return next;
-    });
+    const exists = wishlistIds.includes(bookId);
+    const nextWishlisted = !exists;
+    setWishlistIds((prev) =>
+      exists ? prev.filter((id) => id !== bookId) : [bookId, ...prev.filter((id) => id !== bookId)],
+    );
+    showToast(exists ? 'পছন্দের তালিকা থেকে সরানো হয়েছে' : 'পছন্দের তালিকায় যোগ হয়েছে');
+    if (user?.uid && !books.find((b) => b.id === bookId)?.isPreview) {
+      setUserWishlistItem(user.uid, bookId, nextWishlisted).catch(() => {
+        // Ignore transient offline error; local state remains updated
+      });
+    }
   };
 
   const openBookDetail = (book: Book) => {
@@ -838,6 +899,14 @@ export default function App() {
   };
 
   const savedBookIds = useMemo(() => new Set(bookmarks.map((bm) => bm.bookId)), [bookmarks]);
+  const wishlistBooks = useMemo(
+    () => publicBooks.filter((b) => wishlistSet.has(b.id)),
+    [publicBooks, wishlistSet],
+  );
+  const savedBooks = useMemo(
+    () => publicBooks.filter((b) => savedBookIds.has(b.id)),
+    [publicBooks, savedBookIds],
+  );
 
   const handleToggleBookmark = async (book: Book, writerName: string) => {
     if (!user || book.isPreview) return;
@@ -907,12 +976,41 @@ export default function App() {
     }
   };
 
+  const switchMobilePage = (
+    page: MobilePage,
+    opts?: { cat?: string; tab?: LibraryTabKey },
+  ) => {
+    setWishlistFilterActive(false);
+    if (selectedWriter) {
+      setSelectedWriterId(null);
+    }
+    const nextCat = page === 'categories' ? opts?.cat ?? activeCategory : activeCategory;
+    const nextTab = page === 'library' ? opts?.tab ?? libraryTab : libraryTab;
+    if (page === 'categories' && opts?.cat !== undefined) setActiveCategory(opts.cat);
+    if (page === 'library' && opts?.tab !== undefined) setLibraryTab(opts.tab);
+    setMobilePage(page);
+    if (typeof window !== 'undefined') {
+      const targetUrl = getMobilePagePath(page, {
+        cat: page === 'categories' ? nextCat : undefined,
+        tab: page === 'library' ? nextTab : undefined,
+      });
+      if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+        window.history.pushState(null, '', targetUrl);
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
   const navigateHomeSection = (sectionId: string) => {
     const resolvedId =
       sectionId === 'combos' && !document.getElementById('combos') ? 'offers' : sectionId;
-    if (selectedWriter) {
-      setSelectedWriterId(null);
-      window.history.pushState(null, '', `/#${resolvedId}`);
+    const needsSwitch = Boolean(selectedWriter) || mobilePage !== 'home';
+    if (needsSwitch) {
+      if (selectedWriter) {
+        setSelectedWriterId(null);
+        window.history.pushState(null, '', `/#${resolvedId}`);
+      }
+      setMobilePage('home');
       window.setTimeout(() => {
         const finalId =
           resolvedId === 'combos' && !document.getElementById('combos') ? 'offers' : resolvedId;
@@ -926,6 +1024,10 @@ export default function App() {
   const handleSelectCategoryNav = (catLabel: string) => {
     setWishlistFilterActive(false);
     setActiveCategory(catLabel === allCatLabel ? '' : catLabel);
+    if (window.innerWidth < 768) {
+      switchMobilePage('categories');
+      return;
+    }
     navigateHomeSection('books');
   };
 
@@ -982,8 +1084,9 @@ export default function App() {
   const loginLabel = useMemo(() => {
     if (!user) return siteContent.brand.loginButton;
     if (isAdmin) return siteContent.brand.adminButton;
-    return siteContent.brand.moderatorButton;
-  }, [user, isAdmin, siteContent.brand]);
+    if (isStaff) return siteContent.brand.moderatorButton;
+    return user.displayName?.trim().split(/\s+/)[0] || 'অ্যাকাউন্ট';
+  }, [user, isAdmin, isStaff, siteContent.brand]);
 
   const { brand, books: bookCopy, writers: writerCopy, contact: contactCopy, ui, toggles } =
     siteContent;
@@ -1219,9 +1322,9 @@ export default function App() {
           <a
             href="#top"
             onClick={(e) => {
-              if (selectedWriter) {
+              if (selectedWriter || mobilePage !== 'home') {
                 e.preventDefault();
-                closeWriterProfile(false);
+                switchMobilePage('home');
               }
             }}
             className="inline-flex items-center gap-2 sm:gap-3 font-display text-[1.1rem] sm:text-[1.5rem] text-[var(--deep)] dark:text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
@@ -1300,6 +1403,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                if (window.innerWidth < 768) {
+                  switchMobilePage('library');
+                  return;
+                }
                 setWishlistFilterActive((prev) => {
                   const next = !prev;
                   if (next) navigateHomeSection('books');
@@ -1479,6 +1586,83 @@ export default function App() {
             onAddToCart={handleAddToCart}
           />
         </main>
+      ) : mobilePage === 'categories' ? (
+        <CategoriesPageView
+          categories={categoryEntries}
+          allCategoryLabel={allCatLabel}
+          activeCategory={activeCategory}
+          books={publicBooks}
+          filteredBooks={filteredBooks}
+          search={search}
+          sortOrder={sortOrder}
+          bindingFilter={bindingFilter}
+          inStockOnly={inStockOnly}
+          discountOnly={discountOnly}
+          publisherPickOnly={publisherPickOnly}
+          loading={loadingCatalog}
+          renderBookCard={renderBookCard}
+          onBackHome={() => switchMobilePage('home')}
+          onSelectCategory={(label) => {
+            setWishlistFilterActive(false);
+            const nextCat = label === allCatLabel ? '' : label;
+            setActiveCategory(nextCat);
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(
+                null,
+                '',
+                getMobilePagePath('categories', { cat: nextCat || undefined }),
+              );
+            }
+          }}
+          onSearchChange={setSearch}
+          onSortChange={setSortOrder}
+          onBindingChange={setBindingFilter}
+          onToggleInStock={() => setInStockOnly((prev) => !prev)}
+          onToggleDiscount={() => setDiscountOnly((prev) => !prev)}
+          onTogglePublisherPick={() => setPublisherPickOnly((prev) => !prev)}
+          onResetFilters={() => {
+            setSearch('');
+            setWishlistFilterActive(false);
+            setInStockOnly(false);
+            setDiscountOnly(false);
+            setPublisherPickOnly(false);
+            setBindingFilter('all');
+            setActiveCategory('');
+            setSortOrder('default');
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(null, '', '/categories');
+            }
+          }}
+        />
+      ) : mobilePage === 'library' ? (
+        <ELibraryPageView
+          wishlistBooks={wishlistBooks}
+          savedBooks={savedBooks}
+          recentBooks={recentBooks}
+          cloudOrders={userOrders}
+          activeTab={libraryTab}
+          onTabChange={(nextTab) => {
+            setLibraryTab(nextTab);
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(null, '', getMobilePagePath('library', { tab: nextTab }));
+            }
+          }}
+          writers={publicWriters}
+          siteContent={siteContent}
+          siteInfo={siteInfo}
+          renderBookCard={renderBookCard}
+          onBackHome={() => switchMobilePage('home')}
+          onBrowseCategories={() => switchMobilePage('categories')}
+          onOpenAccount={() => {
+            clearAuthError();
+            setAccountOpen(true);
+          }}
+          onOpenTracking={(code) => {
+            setOrderTrackCode(code);
+            setOrderTrackOpen(true);
+          }}
+          isSignedIn={Boolean(user)}
+        />
       ) : (
         <main className="flex-1 w-full pb-16">
           {/* Dynamic Homepage Slider */}
@@ -1495,31 +1679,6 @@ export default function App() {
           />
 
           <div className="max-w-[78rem] mx-auto px-4 sm:px-6">
-            {/* Concise Bookstore Trust Strip */}
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 border border-[var(--line)] bg-[var(--surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--line)]">
-              <div className="px-5 py-4 flex items-center gap-3.5">
-                <BookOpen className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
-                <div>
-                  <p className="font-medium text-sm text-[var(--ink)]">মানসম্মত প্রকাশনা</p>
-                  <p className="text-xs text-[var(--muted)]">সম্পাদিত ও মূল বাংলা সাহিত্য</p>
-                </div>
-              </div>
-              <div className="px-5 py-4 flex items-center gap-3.5">
-                <Truck className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
-                <div>
-                  <p className="font-medium text-sm text-[var(--ink)]">সারা দেশে ডেলিভারি</p>
-                  <p className="text-xs text-[var(--muted)]">ঢাকার ভেতরে ৳৬০ · বাইরে ৳১২০</p>
-                </div>
-              </div>
-              <div className="px-5 py-4 flex items-center gap-3.5">
-                <ShieldCheck className="w-5 h-5 text-[var(--gold-ink)] shrink-0" />
-                <div>
-                  <p className="font-medium text-sm text-[var(--ink)]">সহজ সরাসরি অর্ডার</p>
-                  <p className="text-xs text-[var(--muted)]">হোয়াটসঅ্যাপ ও ফোনে নিশ্চিতকরণ</p>
-                </div>
-              </div>
-            </div>
-
             {catalogNotice && (
               <div className="mt-6 px-4 py-3 text-sm border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]">
                 {catalogNotice}
@@ -2186,7 +2345,7 @@ export default function App() {
       {cartToast && (
         <div
           role="status"
-          className="fixed bottom-20 right-4 md:bottom-5 md:right-5 z-50 bg-[var(--deep)] text-[#f1f5f2] border border-[var(--gold)] px-4 py-3 shadow-xl rounded-[2px] flex items-center gap-4 text-sm modal-panel"
+          className="fixed bottom-[8.25rem] right-3.5 md:bottom-20 md:right-5 z-50 bg-[var(--deep)] text-[#f1f5f2] border border-[var(--gold)] px-4 py-3 shadow-xl rounded-[2px] flex items-center gap-4 text-sm modal-panel"
         >
           <span>{cartToast}</span>
           <button
@@ -2214,23 +2373,10 @@ export default function App() {
           <MobileBottomNav
             cartCount={cartCount}
             wishlistCount={wishlistIds.length}
-            activeWishlist={wishlistFilterActive}
-            onHome={() => {
-              setWishlistFilterActive(false);
-              if (selectedWriter) {
-                closeWriterProfile(false);
-              } else {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }
-            }}
-            onCategories={() => {
-              setWishlistFilterActive(false);
-              navigateHomeSection('books');
-            }}
-            onWishlist={() => {
-              setWishlistFilterActive(true);
-              navigateHomeSection('books');
-            }}
+            activePage={mobilePage}
+            onHome={() => switchMobilePage('home')}
+            onCategories={() => switchMobilePage('categories')}
+            onWishlist={() => switchMobilePage('library')}
             onCart={() => setCartOpen(true)}
             onAccount={() => {
               clearAuthError();
@@ -2252,6 +2398,13 @@ export default function App() {
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
         onClearCart={handleClearCart}
+        userId={user?.uid}
+        userEmail={user?.email ?? undefined}
+        onOrderPlaced={() => {
+          if (user?.uid) {
+            void refreshUserOrders(user.uid);
+          }
+        }}
         onOpenTracking={(code) => {
           setOrderTrackCode(code);
           setOrderTrackOpen(true);
@@ -2321,6 +2474,7 @@ export default function App() {
         signingIn={signingIn}
         authError={authError}
         bookmarks={bookmarks}
+        cloudOrders={userOrders}
         darkMode={darkMode}
         onClose={() => setAccountOpen(false)}
         onSignIn={signInWithGoogle}

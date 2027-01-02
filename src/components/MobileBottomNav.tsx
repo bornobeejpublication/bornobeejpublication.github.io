@@ -1,10 +1,12 @@
 import { BookOpen, Home, LayoutGrid, ShoppingCart, User } from 'lucide-react';
 import { toBengaliDigits } from '../lib/price';
 
+export type MobilePage = 'home' | 'categories' | 'library';
+
 interface MobileBottomNavProps {
   cartCount: number;
   wishlistCount: number;
-  activeWishlist: boolean;
+  activePage: MobilePage;
   onHome: () => void;
   onCategories: () => void;
   onWishlist: () => void;
@@ -15,7 +17,7 @@ interface MobileBottomNavProps {
 export function MobileBottomNav({
   cartCount,
   wishlistCount,
-  activeWishlist,
+  activePage,
   onHome,
   onCategories,
   onWishlist,
@@ -24,6 +26,15 @@ export function MobileBottomNav({
 }: MobileBottomNavProps) {
   const itemBase =
     'relative flex-1 flex flex-col items-center justify-center py-1 transition-colors cursor-pointer select-none active:scale-95';
+  const activeClass = 'text-[#003B8E] dark:text-[var(--gold)] font-semibold';
+  const inactiveClass = 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]';
+
+  const Indicator = () => (
+    <span
+      aria-hidden="true"
+      className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-full bg-[#003B8E] dark:bg-[var(--gold)]"
+    />
+  );
 
   return (
     <nav
@@ -48,12 +59,10 @@ export function MobileBottomNav({
         <button
           type="button"
           onClick={onHome}
-          className={`${itemBase} ${
-            !activeWishlist
-              ? 'text-[#003B8E] dark:text-[var(--gold)] font-semibold'
-              : 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E]'
-          }`}
+          aria-current={activePage === 'home' ? 'page' : undefined}
+          className={`${itemBase} ${activePage === 'home' ? activeClass : inactiveClass}`}
         >
+          {activePage === 'home' && <Indicator />}
           <Home className="w-5 h-5 stroke-[1.9]" />
           <span className="text-[10.5px] mt-0.5 tracking-tight">হোম</span>
         </button>
@@ -62,8 +71,10 @@ export function MobileBottomNav({
         <button
           type="button"
           onClick={onCategories}
-          className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
+          aria-current={activePage === 'categories' ? 'page' : undefined}
+          className={`${itemBase} ${activePage === 'categories' ? activeClass : inactiveClass}`}
         >
+          {activePage === 'categories' && <Indicator />}
           <LayoutGrid className="w-5 h-5 stroke-[1.9]" />
           <span className="text-[10.5px] mt-0.5 tracking-tight">ক্যাটাগরি</span>
         </button>
@@ -72,7 +83,7 @@ export function MobileBottomNav({
         <button
           type="button"
           onClick={onCart}
-          className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
+          className={`${itemBase} ${inactiveClass}`}
         >
           <span className="relative inline-flex items-center justify-center">
             <ShoppingCart className="w-5 h-5 stroke-[1.9]" />
@@ -89,12 +100,10 @@ export function MobileBottomNav({
         <button
           type="button"
           onClick={onWishlist}
-          className={`${itemBase} ${
-            activeWishlist
-              ? 'text-[#003B8E] dark:text-[var(--gold)] font-semibold'
-              : 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E]'
-          }`}
+          aria-current={activePage === 'library' ? 'page' : undefined}
+          className={`${itemBase} ${activePage === 'library' ? activeClass : inactiveClass}`}
         >
+          {activePage === 'library' && <Indicator />}
           <span className="relative inline-flex items-center justify-center">
             <BookOpen className="w-5 h-5 stroke-[1.9]" />
             {wishlistCount > 0 && (
@@ -106,11 +115,11 @@ export function MobileBottomNav({
           <span className="text-[10.5px] mt-0.5 tracking-tight">ই-লাইব্রেরী</span>
         </button>
 
-        {/* 5. একাউন্ট */}
+        {/* 5. অ্যাকাউন্ট */}
         <button
           type="button"
           onClick={onAccount}
-          className={`${itemBase} text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#003B8E] dark:hover:text-[var(--gold)]`}
+          className={`${itemBase} ${inactiveClass}`}
         >
           <User className="w-5 h-5 stroke-[1.9]" />
           <span className="text-[10.5px] mt-0.5 tracking-tight">অ্যাকাউন্ট</span>
