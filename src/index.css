@@ -43,6 +43,9 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 2rem;
+  overflow-x: hidden;
+  width: 100%;
+  max-width: 100%;
 }
 
 .mobile-bottom-nav-fixed {
@@ -62,12 +65,22 @@ html {
 
 body {
   margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background-color: var(--bg);
   color: var(--ink);
   font-family: "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
   font-size: 1.03125rem;
   line-height: 1.75;
   -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 h1, h2, h3, h4 {

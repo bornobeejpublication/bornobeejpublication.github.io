@@ -45,7 +45,7 @@ export function StoreFooter({
 
   return (
     <>
-      <footer className="mt-8 bg-[var(--deep)] text-[#d5e2db] border-t-2 border-t-[var(--gold)]/60">
+      <footer className="mt-8 w-full overflow-hidden bg-[var(--deep)] text-[#d5e2db] border-t-2 border-t-[var(--gold)]/60">
         <div className="max-w-[78rem] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
           {/* Column 1: Brand */}
           <div className="space-y-3">

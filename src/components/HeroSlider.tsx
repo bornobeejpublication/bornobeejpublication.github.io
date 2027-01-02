@@ -141,7 +141,7 @@ export function HeroSlider({
 
   return (
     <section
-      className="max-w-[78rem] mx-auto px-3 sm:px-6 pt-3 sm:pt-4"
+      className="w-full max-w-[78rem] mx-auto px-3 sm:px-6 pt-3 sm:pt-4 overflow-hidden"
       aria-roledescription="carousel"
       aria-label="প্রধান প্রদর্শনী"
     >

@@ -1125,11 +1125,11 @@ export default function App() {
     storefrontConfig.announcementEnabled && Boolean(storefrontConfig.announcementText.trim());
 
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)] pb-20 md:pb-0">
+    <div id="top" className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[var(--bg)] text-[var(--ink)] pb-20 md:pb-0">
       {/* Slim Top Announcement Bar */}
       {showAnnouncement && (
-        <div className="bg-[var(--deep)] text-[#f3efe5] border-b border-[var(--gold)]/40 text-[12px] sm:text-[13px]">
-          <div className="max-w-[78rem] mx-auto px-4 sm:px-6 min-h-8 py-1.5 flex items-center justify-center gap-2 text-center">
+        <div className="w-full bg-[var(--deep)] text-[#f3efe5] border-b border-[var(--gold)]/40 text-[11px] sm:text-[13px]">
+          <div className="max-w-[78rem] mx-auto px-3 sm:px-6 min-h-8 py-1.5 flex items-center justify-center gap-2 text-center">
             <Megaphone className="w-3.5 h-3.5 text-[var(--gold)] shrink-0" aria-hidden="true" />
             {storefrontConfig.announcementLink?.trim() ? (
               <button
@@ -1147,16 +1147,16 @@ export default function App() {
       )}
 
       {/* Slim Brand Top Utility Bar (Rokomari-Style) */}
-      <div className="bg-[var(--deep)] text-[#ecf3ef] text-xs border-b border-white/10">
-        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 h-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="w-full bg-[var(--deep)] text-[#ecf3ef] text-xs border-b border-white/10">
+        <div className="max-w-[78rem] mx-auto px-3 sm:px-6 h-8 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {phoneDigits ? (
               <a
                 href={`tel:${phoneDigits}`}
-                className="inline-flex items-center gap-1.5 hover:text-[var(--gold)] tabular-nums whitespace-nowrap font-medium"
+                className="inline-flex items-center gap-1.5 hover:text-[var(--gold)] tabular-nums whitespace-nowrap font-medium text-[11px] sm:text-xs"
               >
-                <Phone className="w-3.5 h-3.5 text-[var(--gold)]" />
-                <span>হটলাইন: {siteInfo.phone}</span>
+                <Phone className="w-3.5 h-3.5 text-[var(--gold)] shrink-0" />
+                <span className="truncate">হটলাইন: {siteInfo.phone}</span>
               </a>
             ) : (
               <p className="truncate">{brand.tagline}</p>
@@ -1164,8 +1164,10 @@ export default function App() {
             <span className="hidden lg:inline text-white/30" aria-hidden="true">|</span>
             <p className="hidden lg:block truncate text-[#d3e2da]">{brand.tagline}</p>
           </div>
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-            <PWAInstallButton variant="topbar" />
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+            <div className="hidden sm:inline-flex">
+              <PWAInstallButton variant="topbar" />
+            </div>
             {publicNewsEvents.length > 0 && (
               <button
                 type="button"
@@ -1211,7 +1213,7 @@ export default function App() {
 
       {/* Crisp Sticky Rokomari-Style Header with Pill Search Bar */}
       <header className="sticky top-0 z-40 bg-[var(--surface)]/95 backdrop-blur-sm border-b border-[var(--line)]/70 shadow-[0_2px_10px_-6px_rgba(15,59,48,0.12)]">
-        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 h-16 sm:h-[4.6rem] flex items-center justify-between gap-3 sm:gap-6">
+        <div className="max-w-[78rem] mx-auto px-3 sm:px-6 h-14 sm:h-[4.6rem] flex items-center justify-between gap-2 sm:gap-6">
           <a
             href="#top"
             onClick={(e) => {
@@ -1220,10 +1222,10 @@ export default function App() {
                 closeWriterProfile(false);
               }
             }}
-            className="inline-flex items-center gap-2.5 sm:gap-3 font-display text-[1.25rem] sm:text-[1.5rem] text-[var(--deep)] dark:text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-2 sm:gap-3 font-display text-[1.1rem] sm:text-[1.5rem] text-[var(--deep)] dark:text-[var(--gold)] whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
           >
             {toggles.showLogoInHeader && (
-              <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-0.5 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
+              <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white p-0.5 border border-[var(--gold)]/70 shrink-0 flex items-center justify-center overflow-hidden">
                 <img
                   src={brand.logoUrl}
                   alt=""
@@ -1232,16 +1234,17 @@ export default function App() {
                 />
               </span>
             )}
-            <span>{brand.brandName}</span>
+            <span className="hidden xs:inline sm:inline">{brand.brandName}</span>
+            <span className="xs:hidden sm:hidden">বর্ণবীজ</span>
           </a>
 
           {/* Desktop Rounded Pill Search Bar */}
-          <div ref={searchContainerRef} className="flex-1 max-w-2xl relative">
+          <div ref={searchContainerRef} className="flex-1 min-w-0 max-w-2xl relative">
             <form
               onSubmit={handleSearchSubmit}
-              className="flex items-center rounded-full border border-[var(--deep)]/45 dark:border-[var(--gold)]/55 bg-[var(--surface)] p-1 focus-within:border-[var(--deep)] dark:focus-within:border-[var(--gold)] focus-within:ring-2 focus-within:ring-[var(--deep)]/15 transition-all"
+              className="flex items-center rounded-full border border-[var(--deep)]/45 dark:border-[var(--gold)]/55 bg-[var(--surface)] p-0.5 sm:p-1 focus-within:border-[var(--deep)] dark:focus-within:border-[var(--gold)] focus-within:ring-2 focus-within:ring-[var(--deep)]/15 transition-all"
             >
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-0">
                 <input
                   type="search"
                   value={search}
@@ -1252,40 +1255,41 @@ export default function App() {
                   }}
                   placeholder={bookCopy.searchPlaceholder}
                   aria-label={bookCopy.searchPlaceholder}
-                  className="w-full h-9 pl-4 pr-9 text-sm bg-transparent text-[var(--ink)] border-0 focus:outline-none"
+                  className="w-full h-8 sm:h-9 pl-3 sm:pl-4 pr-7 sm:pr-9 text-xs sm:text-sm bg-transparent text-[var(--ink)] border-0 focus:outline-none"
                 />
                 {search && (
                   <button
                     type="button"
                     aria-label="খুঁজুন মুছে ফেলুন"
                     onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
               <button
                 type="submit"
                 aria-label="খুঁজুন"
-                className="h-9 px-5 bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] rounded-full inline-flex items-center justify-center gap-1.5 text-sm font-medium cursor-pointer transition-colors shrink-0"
+                className="h-8 sm:h-9 px-2.5 sm:px-5 bg-[var(--deep)] text-[#f1f5f2] hover:bg-[var(--deep-hover)] rounded-full inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium cursor-pointer transition-colors shrink-0"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>খুঁজুন</span>
+                <span className="hidden sm:inline">খুঁজুন</span>
               </button>
             </form>
 
             {searchDropdownPanel}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 clearAuthError();
                 setAccountOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-sm text-[var(--ink)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-2 text-sm text-[var(--ink)] hover:text-[var(--deep)] dark:hover:text-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={loginLabel}
             >
               <User className="w-4 h-4" />
               <span className="hidden sm:inline">{loginLabel}</span>
@@ -1329,12 +1333,12 @@ export default function App() {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`বইয়ের ব্যাগ (${toBengaliDigits(cartCount)})`}
-              className="relative inline-flex items-center gap-1.5 px-3 py-2 text-sm text-[var(--ink)] border border-[var(--line)] hover:border-[var(--deep)] dark:hover:border-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="relative inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-2 text-sm text-[var(--ink)] border border-[var(--line)] hover:border-[var(--deep)] dark:hover:border-[var(--gold)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4 text-[var(--deep)] dark:text-[var(--gold)]" />
               <span className="hidden sm:inline">ব্যাগ</span>
               {cartCount > 0 && (
-                <span className="min-w-[1.25rem] h-5 px-1 rounded-full bg-[#c9382b] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums">
+                <span className="min-w-[1.15rem] h-4.5 px-1 rounded-full bg-[#c9382b] text-white text-[10.5px] font-semibold inline-flex items-center justify-center tabular-nums">
                   {toBengaliDigits(cartCount)}
                 </span>
               )}
@@ -1346,9 +1350,9 @@ export default function App() {
       {/* Clean White Sub-Navigation Bar with "সকল ক্যাটাগরি" Dropdown */}
       <nav
         aria-label="বিভাগ ও মেনু"
-        className="bg-[var(--surface)] text-[var(--ink)] border-b border-[var(--line)] relative z-30"
+        className="bg-[var(--surface)] text-[var(--ink)] border-b border-[var(--line)] relative z-30 overflow-hidden"
       >
-        <div className="max-w-[78rem] mx-auto px-4 sm:px-6 h-12 flex items-center gap-4 sm:gap-6">
+        <div className="max-w-[78rem] mx-auto px-3 sm:px-6 h-11 sm:h-12 flex items-center gap-3 sm:gap-6 min-w-0">
           {toggles.showBooksSection && (
             <div ref={catDropdownRef} className="relative shrink-0">
               <button
@@ -1398,7 +1402,7 @@ export default function App() {
             </div>
           )}
 
-          <div className="flex items-center gap-5 sm:gap-6 overflow-x-auto text-[13px] sm:text-sm h-full">
+          <div className="flex-1 min-w-0 flex items-center gap-4 sm:gap-6 overflow-x-auto text-[13px] sm:text-sm h-full">
             {toggles.showBooksSection &&
               categoryEntries.slice(0, 5).map((cat) => {
                 const isSelected = !selectedWriter && effectiveCategory === cat.label;
