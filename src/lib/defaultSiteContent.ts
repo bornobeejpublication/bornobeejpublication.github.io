@@ -16,6 +16,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     loginButton: 'লগইন',
     adminButton: 'ব্যবস্থাপনা',
     moderatorButton: 'সম্পাদনা',
+    devCreditText: 'Bornobeej Tech',
+    devCreditUrl: 'https://bornobeejpublication.github.io',
   },
   hero: {
     headlineLine1: 'বর্ণ থেকে বীজ,',

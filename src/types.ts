@@ -101,6 +101,8 @@ export const LIMITS = {
   cmsSideNote: 300,
   cmsModalSubtitle: 300,
   cmsUnauthorized: 320,
+  cmsDevCredit: 100,
+  cmsDevUrl: 300,
 } as const;
 
 export const COVER_COLORS = [
@@ -368,6 +370,8 @@ export interface SiteContentBrand {
   loginButton: string;
   adminButton: string;
   moderatorButton: string;
+  devCreditText: string;
+  devCreditUrl: string;
 }
 
 export interface SiteContentHero {

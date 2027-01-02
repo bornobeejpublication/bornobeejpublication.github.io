@@ -38,6 +38,7 @@ import {
   StorefrontConfig,
   Writer,
 } from '../types';
+import { useAuth } from '../context/AuthContext';
 import {
   bulkUpdateBooks,
   fetchAccessRoles,
@@ -186,6 +187,7 @@ export function AdminStudioModal({
   onClose,
   onRefresh,
 }: AdminStudioModalProps) {
+  const { isPrimaryAdmin } = useAuth();
   const [section, setSection] = useState<MainSection>('overview');
   const [inboxSub, setInboxSub] = useState<InboxSubTab>('orders');
   const [settingsSub, setSettingsSub] = useState<SettingsSubTab>('cms-contact');
@@ -683,6 +685,12 @@ export function AdminStudioModal({
         if (writerForm.id === pendingDelete.id) setWriterForm(emptyWriterForm);
         setNotice({ type: 'ok', text: 'লেখকের পরিচিতি মুছে ফেলা হয়েছে।' });
       } else if (pendingDelete.kind === 'access') {
+        if (!isPrimaryAdmin) {
+          setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) প্রবেশাধিকার পরিবর্তন করতে পারবেন।' });
+          setPendingDelete(null);
+          setBusy(false);
+          return;
+        }
         await removeAccessRole(pendingDelete.id);
         setAccessRoles(await fetchAccessRoles());
         setNotice({ type: 'ok', text: 'অনুমতি বাতিল করা হয়েছে।' });
@@ -708,6 +716,10 @@ export function AdminStudioModal({
 
   const handleSaveCmsContent = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isPrimaryAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) ওয়েবসাইটের লেখা ও সেটিংস পরিবর্তন করতে পারবেন।' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -723,6 +735,10 @@ export function AdminStudioModal({
 
   const handleSaveContactAndInfo = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isPrimaryAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) পরিচিতি ও যোগাযোগের তথ্য পরিবর্তন করতে পারবেন।' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -746,6 +762,10 @@ export function AdminStudioModal({
 
   const handleSaveAccess = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isPrimaryAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) নতুন টিম সদস্যের অনুমতি যুক্ত করতে পারবেন।' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -765,6 +785,10 @@ export function AdminStudioModal({
   };
 
   const handleToggleAccessRole = async (entry: AccessRole) => {
+    if (!isPrimaryAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) প্রবেশাধিকার পরিবর্তন করতে পারবেন।' });
+      return;
+    }
     const nextRole: AccessRoleType = entry.role === 'admin' ? 'moderator' : 'admin';
     setBusy(true);
     setNotice(null);
