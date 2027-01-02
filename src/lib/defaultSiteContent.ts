@@ -16,8 +16,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     loginButton: 'লগইন',
     adminButton: 'ব্যবস্থাপনা',
     moderatorButton: 'সম্পাদনা',
-    devCreditText: 'Bornobeej Tech',
-    devCreditUrl: 'https://bornobeejpublication.github.io',
+    devCreditText: 'Md. Shihab Ahammed Nafi',
+    devCreditUrl: 'https://aboutnafii.blogspot.com',
   },
   hero: {
     headlineLine1: 'বর্ণ থেকে বীজ,',
