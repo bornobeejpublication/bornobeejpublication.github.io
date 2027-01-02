@@ -74,8 +74,17 @@ function clamp(value: string, max: number): string {
   return value.trim().slice(0, max);
 }
 
+function normalizeWebUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) || trimmed.startsWith('/') || trimmed.startsWith('#')) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
 export function validateUrl(url: string): string {
-  const trimmed = clamp(url, LIMITS.readUrl);
+  const trimmed = clamp(normalizeWebUrl(url), LIMITS.readUrl);
   if (!trimmed) return '';
   if (!URL_PATTERN.test(trimmed)) {
     throw new Error('লিঙ্কটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।');
@@ -642,15 +651,6 @@ export async function saveSiteInfo(input: Omit<SiteInfo, 'updatedBy' | 'updatedA
 function clampCmsHex(hex: string, fallback: string): string {
   const trimmed = hex.trim();
   return HEX_COLOR_PATTERN.test(trimmed) ? trimmed : fallback;
-}
-
-function normalizeWebUrl(url: string): string {
-  const trimmed = url.trim();
-  if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || trimmed.startsWith('#')) {
-    return trimmed;
-  }
-  return `https://${trimmed}`;
 }
 
 export async function saveSiteContent(input: SiteContent): Promise<void> {

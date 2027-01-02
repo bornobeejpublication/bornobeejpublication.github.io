@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   Download,
   Mail,
@@ -155,6 +155,27 @@ export function AdminExtrasTabs({
   const [announceText, setAnnounceText] = useState(storefront.announcementText);
   const [announceLink, setAnnounceLink] = useState(storefront.announcementLink ?? '#books');
 
+  useEffect(() => {
+    setAnnounceEnabled(storefront.announcementEnabled);
+    setAnnounceText(storefront.announcementText);
+    setAnnounceLink(storefront.announcementLink ?? '#books');
+  }, [storefront.announcementEnabled, storefront.announcementText, storefront.announcementLink]);
+
+  const parseErr = (err: unknown, fallback: string): string => {
+    if (err instanceof Error) {
+      try {
+        const parsed = JSON.parse(err.message) as { error?: string };
+        if (parsed.error?.toLowerCase().includes('permission')) {
+          return 'এই কাজটি করার অনুমতি নেই। অনুগ্রহ করে অ্যাডমিন অ্যাকাউন্ট দিয়ে আবার লগইন করুন।';
+        }
+        if (parsed.error) return parsed.error;
+      } catch {
+        return err.message;
+      }
+    }
+    return fallback;
+  };
+
   const inputClass =
     'w-full px-3 py-2 text-sm bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-[2px] focus:border-[var(--gold)] focus:outline-none';
   const labelClass = 'block text-xs font-medium text-[var(--muted)] mb-1';
@@ -193,10 +214,7 @@ export function AdminExtrasTabs({
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'অর্ডারের স্ট্যাটাস আপডেট হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'স্ট্যাটাস আপডেটে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'স্ট্যাটাস আপডেটে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -218,10 +236,7 @@ export function AdminExtrasTabs({
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'কুরিয়ার ট্র্যাকিং কোড সংরক্ষিত হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'কুরিয়ার তথ্য সংরক্ষণে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'কুরিয়ার তথ্য সংরক্ষণে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -235,10 +250,7 @@ export function AdminExtrasTabs({
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'অর্ডারটি মুছে ফেলা হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'মুছতে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'মুছতে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -263,10 +275,7 @@ export function AdminExtrasTabs({
       setNewsForm(emptyNewsForm);
       onNotice({ type: 'ok', text: 'খবর/ইভেন্টটি সংরক্ষিত হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'সংরক্ষণে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'সংরক্ষণে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -280,10 +289,7 @@ export function AdminExtrasTabs({
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'খবর/ইভেন্টটি মুছে ফেলা হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'মুছতে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'মুছতে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -302,10 +308,7 @@ export function AdminExtrasTabs({
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'উপরের ঘোষণা বারটি আপডেট হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'আপডেটে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'আপডেটে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -330,10 +333,7 @@ export function AdminExtrasTabs({
       setBannerForm(emptyBannerForm);
       onNotice({ type: 'ok', text: 'হিরো ব্যানার পোস্টার সংরক্ষিত হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'সংরক্ষণে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'সংরক্ষণে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -347,10 +347,7 @@ export function AdminExtrasTabs({
       await onRefreshAll();
       onNotice({ type: 'ok', text: 'ব্যানারটি মুছে ফেলা হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'মুছতে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'মুছতে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -374,10 +371,7 @@ export function AdminExtrasTabs({
       setCouponForm(emptyCouponForm);
       onNotice({ type: 'ok', text: 'প্রোমো কোডটি সংরক্ষিত হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'কুপন সংরক্ষণে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'কুপন সংরক্ষণে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -402,10 +396,7 @@ export function AdminExtrasTabs({
         text: `${coupon.code} এখন ${!coupon.active ? 'সক্রিয়' : 'বন্ধ'} করা হয়েছে।`,
       });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'স্ট্যাটাস পরিবর্তনে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'স্ট্যাটাস পরিবর্তনে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -420,10 +411,7 @@ export function AdminExtrasTabs({
       if (couponForm.code === code) setCouponForm(emptyCouponForm);
       onNotice({ type: 'ok', text: 'প্রোমো কোডটি মুছে ফেলা হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'মুছতে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseErr(err, 'মুছতে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }

@@ -24,6 +24,21 @@ import {
   updateManuscriptStatus,
 } from '../lib/catalogService';
 
+function parseStorefrontErr(err: unknown, fallback: string): string {
+  if (err instanceof Error) {
+    try {
+      const parsed = JSON.parse(err.message) as { error?: string };
+      if (parsed.error?.toLowerCase().includes('permission')) {
+        return 'এই কাজটি করার অনুমতি নেই। অনুগ্রহ করে অ্যাডমিন অ্যাকাউন্ট দিয়ে আবার লগইন করুন।';
+      }
+      if (parsed.error) return parsed.error;
+    } catch {
+      return err.message;
+    }
+  }
+  return fallback;
+}
+
 interface AdminStorefrontTabsProps {
   tab: 'combos' | 'reviews' | 'requests' | 'manuscripts' | 'questions';
   isAdmin: boolean;
@@ -86,10 +101,7 @@ export function AdminStorefrontTabs({
       setComboForm(emptyComboForm);
       onNotice({ type: 'ok', text: 'কম্বো প্যাকেজটি সফলভাবে সংরক্ষিত হয়েছে।' });
     } catch (err) {
-      onNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'সংরক্ষণে সমস্যা হয়েছে।',
-      });
+      onNotice({ type: 'err', text: parseStorefrontErr(err, 'সংরক্ষণে সমস্যা হয়েছে।') });
     } finally {
       setBusy(false);
     }
@@ -272,6 +284,8 @@ export function AdminStorefrontTabs({
                             await removeCombo(c.id);
                             await onRefreshAll();
                             onNotice({ type: 'ok', text: 'প্যাকেজটি মুছে ফেলা হয়েছে।' });
+                          } catch (err) {
+                            onNotice({ type: 'err', text: parseStorefrontErr(err, 'প্যাকেজ মুছতে সমস্যা হয়েছে।') });
                           } finally {
                             setBusy(false);
                           }
@@ -337,6 +351,8 @@ export function AdminStorefrontTabs({
                           type: 'ok',
                           text: rev.approved ? 'রিভিউটি লুকানো হয়েছে।' : 'রিভিউটি প্রকাশ করা হয়েছে।',
                         });
+                      } catch (err) {
+                        onNotice({ type: 'err', text: parseStorefrontErr(err, 'রিভিউ হালনাগাদ করতে সমস্যা হয়েছে।') });
                       } finally {
                         setBusy(false);
                       }
@@ -355,6 +371,8 @@ export function AdminStorefrontTabs({
                         await removeReview(rev.id);
                         await onRefreshAll();
                         onNotice({ type: 'ok', text: 'রিভিউটি মুছে ফেলা হয়েছে।' });
+                      } catch (err) {
+                        onNotice({ type: 'err', text: parseStorefrontErr(err, 'রিভিউ মুছতে সমস্যা হয়েছে।') });
                       } finally {
                         setBusy(false);
                       }
@@ -408,6 +426,8 @@ export function AdminStorefrontTabs({
                         await updateBookRequestStatus(req.id, e.target.value as BookRequestStatus);
                         await onRefreshAll();
                         onNotice({ type: 'ok', text: 'অবস্থা হালনাগাদ হয়েছে।' });
+                      } catch (err) {
+                        onNotice({ type: 'err', text: parseStorefrontErr(err, 'অবস্থা হালনাগাদ করতে সমস্যা হয়েছে।') });
                       } finally {
                         setBusy(false);
                       }
@@ -426,6 +446,9 @@ export function AdminStorefrontTabs({
                       try {
                         await removeBookRequest(req.id);
                         await onRefreshAll();
+                        onNotice({ type: 'ok', text: 'অনুরোধটি মুছে ফেলা হয়েছে।' });
+                      } catch (err) {
+                        onNotice({ type: 'err', text: parseStorefrontErr(err, 'অনুরোধ মুছতে সমস্যা হয়েছে।') });
                       } finally {
                         setBusy(false);
                       }
@@ -485,6 +508,8 @@ export function AdminStorefrontTabs({
                           await removeBookQuestion(qa.id);
                           await onRefreshAll();
                           onNotice({ type: 'ok', text: 'প্রশ্নটি মুছে ফেলা হয়েছে।' });
+                        } catch (err) {
+                          onNotice({ type: 'err', text: parseStorefrontErr(err, 'প্রশ্ন মুছতে সমস্যা হয়েছে।') });
                         } finally {
                           setBusy(false);
                         }
@@ -521,7 +546,7 @@ export function AdminStorefrontTabs({
                           } catch (err) {
                             onNotice({
                               type: 'err',
-                              text: err instanceof Error ? err.message : 'সংরক্ষণে সমস্যা হয়েছে।',
+                              text: parseStorefrontErr(err, 'সংরক্ষণে সমস্যা হয়েছে।'),
                             });
                           } finally {
                             setBusy(false);
@@ -543,6 +568,8 @@ export function AdminStorefrontTabs({
                               await answerBookQuestion(qa.id, draftAnswer, false);
                               await onRefreshAll();
                               onNotice({ type: 'ok', text: 'প্রশ্নোত্তরটি লুকানো হয়েছে।' });
+                            } catch (err) {
+                              onNotice({ type: 'err', text: parseStorefrontErr(err, 'প্রশ্নোত্তর লুকাতে সমস্যা হয়েছে।') });
                             } finally {
                               setBusy(false);
                             }
@@ -594,6 +621,8 @@ export function AdminStorefrontTabs({
                         await updateManuscriptStatus(ms.id, e.target.value as ManuscriptStatus);
                         await onRefreshAll();
                         onNotice({ type: 'ok', text: 'পাণ্ডুলিপির অবস্থা হালনাগাদ হয়েছে।' });
+                      } catch (err) {
+                        onNotice({ type: 'err', text: parseStorefrontErr(err, 'পাণ্ডুলিপির অবস্থা হালনাগাদ করতে সমস্যা হয়েছে।') });
                       } finally {
                         setBusy(false);
                       }
@@ -613,6 +642,9 @@ export function AdminStorefrontTabs({
                       try {
                         await removeManuscript(ms.id);
                         await onRefreshAll();
+                        onNotice({ type: 'ok', text: 'পাণ্ডুলিপিটি মুছে ফেলা হয়েছে।' });
+                      } catch (err) {
+                        onNotice({ type: 'err', text: parseStorefrontErr(err, 'পাণ্ডুলিপি মুছতে সমস্যা হয়েছে।') });
                       } finally {
                         setBusy(false);
                       }

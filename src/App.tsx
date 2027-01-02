@@ -395,7 +395,7 @@ export default function App() {
           () => [] as HeroBanner[],
         ),
         fetchStorefrontConfig().catch(() => null),
-        fetchSiteInfo(),
+        fetchSiteInfo().catch(() => null),
         fetchSiteContent().catch(() => null),
       ]);
 
@@ -403,7 +403,7 @@ export default function App() {
       setHasLiveData(liveExists);
       setWriters(liveExists ? fetchedWriters : STARTER_WRITERS);
       setBooks(liveExists ? fetchedBooks : STARTER_BOOKS);
-      setCombos(liveExists ? fetchedCombos : STARTER_COMBOS);
+      setCombos(fetchedCombos.length > 0 || liveExists ? fetchedCombos : STARTER_COMBOS);
       setReviews(fetchedReviews);
       setBookQuestions(fetchedQuestions);
       setNewsEvents(fetchedNews.length > 0 ? fetchedNews : STARTER_NEWS_EVENTS);
@@ -417,24 +417,17 @@ export default function App() {
         ? {
             ...STARTER_SITE_INFO,
             ...fetchedInfo,
-            email:
-              !fetchedInfo.email || fetchedInfo.email === 'bornobijwebsite@gmail.com'
-                ? STARTER_SITE_INFO.email
-                : fetchedInfo.email,
+            email: fetchedInfo.email ?? STARTER_SITE_INFO.email,
             phone:
-              !fetchedInfo.phone || fetchedInfo.phone === 'ফোন নম্বর যুক্ত করুন'
+              fetchedInfo.phone === 'ফোন নম্বর যুক্ত করুন'
                 ? STARTER_SITE_INFO.phone
-                : fetchedInfo.phone,
+                : fetchedInfo.phone ?? STARTER_SITE_INFO.phone,
             address:
-              !fetchedInfo.address || fetchedInfo.address === 'অফিসের ঠিকানা যুক্ত করুন'
+              fetchedInfo.address === 'অফিসের ঠিকানা যুক্ত করুন'
                 ? STARTER_SITE_INFO.address
-                : fetchedInfo.address,
-            founder: fetchedInfo.founder?.trim()
-              ? fetchedInfo.founder
-              : STARTER_SITE_INFO.founder,
-            facebookName: fetchedInfo.facebookName?.trim()
-              ? fetchedInfo.facebookName
-              : STARTER_SITE_INFO.facebookName,
+                : fetchedInfo.address ?? STARTER_SITE_INFO.address,
+            founder: fetchedInfo.founder ?? STARTER_SITE_INFO.founder,
+            facebookName: fetchedInfo.facebookName ?? STARTER_SITE_INFO.facebookName,
             facebookUrl: fetchedInfo.facebookUrl ?? STARTER_SITE_INFO.facebookUrl,
             isPreview: false,
           }

@@ -14,6 +14,7 @@ import {
   Plus,
   Settings2,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ImagePickerField } from './ImagePickerField';
 import {
@@ -187,7 +188,7 @@ export function AdminStudioModal({
   onClose,
   onRefresh,
 }: AdminStudioModalProps) {
-  const { isPrimaryAdmin } = useAuth();
+  const { user } = useAuth();
   const [section, setSection] = useState<MainSection>('overview');
   const [inboxSub, setInboxSub] = useState<InboxSubTab>('orders');
   const [settingsSub, setSettingsSub] = useState<SettingsSubTab>('cms-contact');
@@ -423,7 +424,19 @@ export function AdminStudioModal({
       setBookForm({ ...emptyBookForm, writerId: liveWriters[0]?.id ?? '' });
       setWriterForm(emptyWriterForm);
 
-      if (initialTab === 'books') {
+      if (initialEditBook?.isPreview) {
+        setSection('books');
+        setNotice({
+          type: 'err',
+          text: 'এটি নমুনা বই। পরিবর্তন করতে আগে “নমুনা তালিকা সেভ করুন” বোতামে ক্লিক করে ডেটাবেসে সংরক্ষণ করুন।',
+        });
+      } else if (initialEditWriter?.isPreview) {
+        setSection('writers');
+        setNotice({
+          type: 'err',
+          text: 'এটি নমুনা লেখক। পরিবর্তন করতে আগে “নমুনা তালিকা সেভ করুন” বোতামে ক্লিক করে ডেটাবেসে সংরক্ষণ করুন।',
+        });
+      } else if (initialTab === 'books') {
         setSection('books');
       } else if (initialTab === 'writers') {
         setSection('writers');
@@ -482,7 +495,7 @@ export function AdminStudioModal({
       try {
         const parsed = JSON.parse(err.message) as { error?: string };
         if (parsed.error?.toLowerCase().includes('permission')) {
-          return 'এই কাজটি করার অনুমতি নেই। অনুগ্রহ করে অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।';
+          return 'এই কাজটি করার অনুমতি নেই। অনুগ্রহ করে অ্যাডমিন অ্যাকাউন্ট দিয়ে আবার লগইন করুন।';
         }
         if (parsed.error) return parsed.error;
       } catch {
@@ -685,8 +698,8 @@ export function AdminStudioModal({
         if (writerForm.id === pendingDelete.id) setWriterForm(emptyWriterForm);
         setNotice({ type: 'ok', text: 'লেখকের পরিচিতি মুছে ফেলা হয়েছে।' });
       } else if (pendingDelete.kind === 'access') {
-        if (!isPrimaryAdmin) {
-          setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) প্রবেশাধিকার পরিবর্তন করতে পারবেন।' });
+        if (!isAdmin) {
+          setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র অ্যাডমিন প্রবেশাধিকার পরিবর্তন করতে পারবেন।' });
           setPendingDelete(null);
           setBusy(false);
           return;
@@ -716,8 +729,8 @@ export function AdminStudioModal({
 
   const handleSaveCmsContent = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isPrimaryAdmin) {
-      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) ওয়েবসাইটের লেখা ও সেটিংস পরিবর্তন করতে পারবেন।' });
+    if (!isAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র অ্যাডমিন ওয়েবসাইটের লেখা ও সেটিংস পরিবর্তন করতে পারবেন।' });
       return;
     }
     setBusy(true);
@@ -735,8 +748,8 @@ export function AdminStudioModal({
 
   const handleSaveContactAndInfo = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isPrimaryAdmin) {
-      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) পরিচিতি ও যোগাযোগের তথ্য পরিবর্তন করতে পারবেন।' });
+    if (!isAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র অ্যাডমিন পরিচিতি ও যোগাযোগের তথ্য পরিবর্তন করতে পারবেন।' });
       return;
     }
     setBusy(true);
@@ -762,8 +775,8 @@ export function AdminStudioModal({
 
   const handleSaveAccess = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isPrimaryAdmin) {
-      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) নতুন টিম সদস্যের অনুমতি যুক্ত করতে পারবেন।' });
+    if (!isAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র অ্যাডমিন নতুন টিম সদস্যের অনুমতি যুক্ত করতে পারবেন।' });
       return;
     }
     setBusy(true);
@@ -785,8 +798,8 @@ export function AdminStudioModal({
   };
 
   const handleToggleAccessRole = async (entry: AccessRole) => {
-    if (!isPrimaryAdmin) {
-      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র স্থায়ী অ্যাডমিন (bornobijwebsite@gmail.com) প্রবেশাধিকার পরিবর্তন করতে পারবেন।' });
+    if (!isAdmin) {
+      setNotice({ type: 'err', text: 'দুঃখিত, শুধুমাত্র অ্যাডমিন প্রবেশাধিকার পরিবর্তন করতে পারবেন।' });
       return;
     }
     const nextRole: AccessRoleType = entry.role === 'admin' ? 'moderator' : 'admin';
@@ -861,7 +874,7 @@ export function AdminStudioModal({
               অ্যাডমিন প্যানেল
             </h2>
             <p className="text-[11px] text-[#c5d6ce] leading-tight truncate">
-              {isAdmin ? 'অ্যাডমিন' : 'মডারেটর'} · {siteContent.brand.brandName}
+              {isAdmin ? 'অ্যাডমিন' : 'মডারেটর'} · {user?.email || siteContent.brand.brandName}
             </p>
           </div>
         </div>
@@ -967,13 +980,22 @@ export function AdminStudioModal({
             {notice && (
               <div
                 role="status"
-                className={`px-4 py-3 text-sm border ${
+                aria-live="polite"
+                className={`sticky top-2 z-20 flex items-start justify-between gap-3 px-4 py-3 text-sm border shadow-md ${
                   notice.type === 'ok'
                     ? 'border-[#b9d4c7] dark:border-[#2e5a47] bg-[#eef6f2] dark:bg-[#132b22] text-[#144734] dark:text-[#b6e4ce]'
                     : 'border-[#ebcaca] dark:border-[#632b2b] bg-[#fdf2f2] dark:bg-[#3a1a1a] text-[#8a2323] dark:text-[#f2a3a3]'
                 }`}
               >
-                {notice.text}
+                <span className="leading-relaxed">{notice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  aria-label="বার্তা বন্ধ করুন"
+                  className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             )}
 
@@ -1720,7 +1742,8 @@ export function AdminStudioModal({
                               </label>
                               <input
                                 id="book-sample-pdf"
-                                type="url"
+                                type="text"
+                                inputMode="url"
                                 maxLength={LIMITS.readUrl}
                                 placeholder="https://drive.google.com/... বা সরাসরি PDF লিঙ্ক"
                                 value={bookForm.samplePdfUrl}
@@ -1740,7 +1763,8 @@ export function AdminStudioModal({
                               </label>
                               <input
                                 id="book-url"
-                                type="url"
+                                type="text"
+                                inputMode="url"
                                 maxLength={LIMITS.readUrl}
                                 placeholder="https://..."
                                 value={bookForm.readUrl}

@@ -1080,7 +1080,8 @@ export function SiteContentEditor({
                 </label>
                 <input
                   id="cms-site-fb-url"
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   maxLength={LIMITS.siteFacebookUrl}
                   placeholder="https://facebook.com/..."
                   value={infoDraft.facebookUrl}
@@ -1092,7 +1093,8 @@ export function SiteContentEditor({
                 <label htmlFor="cms-site-blog" className={labelClass}>ব্লগের লিঙ্ক (URL)</label>
                 <input
                   id="cms-site-blog"
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   maxLength={LIMITS.blogUrl}
                   placeholder="https://bornobeejpublications.blogspot.com/"
                   value={infoDraft.blogUrl}
