@@ -4,39 +4,39 @@
 @theme {
   --font-display: "Noto Serif Bengali", Georgia, serif;
   --font-sans: "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
-  --color-library: #0f3b30;
-  --color-library-deep: #09261f;
-  --color-gold: #d9a93a;
-  --color-gold-dark: #8a6410;
+  --color-library: #003B8E;
+  --color-library-deep: #0A2540;
+  --color-gold: #D49B00;
+  --color-gold-dark: #B88200;
 }
 
 :root {
-  --bg: #f5f7f4;
-  --surface: #ffffff;
-  --surface-subtle: #edf1ed;
-  --ink: #14231e;
-  --muted: #40524b;
-  --line: #cfd9d3;
-  --deep: #0f3b30;
-  --deep-hover: #144d3f;
-  --gold: #d9a93a;
-  --gold-ink: #8a6410;
-  --accent: #a62b21;
+  --bg: #F4F6F9;
+  --surface: #FFFFFF;
+  --surface-subtle: #E2E8F0;
+  --ink: #111827;
+  --muted: #4B5563;
+  --line: #E2E8F0;
+  --deep: #003B8E;
+  --deep-hover: #0A2540;
+  --gold: #D49B00;
+  --gold-ink: #B88200;
+  --accent: #B91C1C;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #0d1714;
-  --surface: #14231e;
-  --surface-subtle: #192c25;
-  --ink: #eaf1ed;
-  --muted: #adbfb7;
-  --line: #2c423a;
-  --deep: #0f3b30;
-  --deep-hover: #185143;
-  --gold: #d9a93a;
-  --gold-ink: #e5be5c;
-  --accent: #f0958b;
+  --bg: #0A2540;
+  --surface: #112236;
+  --surface-subtle: #193250;
+  --ink: #F9FAFB;
+  --muted: #9CA3AF;
+  --line: #1E3A5F;
+  --deep: #003B8E;
+  --deep-hover: #0A2540;
+  --gold: #D49B00;
+  --gold-ink: #EAB308;
+  --accent: #EF4444;
   color-scheme: dark;
 }
 
